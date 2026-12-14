@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.1.4 · beta · 2026-12-14
+
+- Corrige travamentos no carregamento do login, timeout do Supabase e recuperação após limpeza de dados
+
 ## 0.1.3 · beta · 2026-11-09
 
 - Adiciona saída da conta no perfil com transição musical e organiza os botões de conta no celular.

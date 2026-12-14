@@ -1,86 +1,133 @@
-# LastChart Studio Pro
+<div align="center">
+  <img src="public/favicon.svg" alt="LastChart Studio Pro" width="84" height="84" />
 
-Aplicativo web e PWA independente integrado à API oficial do **Last.fm** e enriquecido com catálogo **iTunes** para gerar tabelas semanais auditáveis no padrão **ZeroCharts** (sexta-feira `00:00` a quinta-feira `23:59`, Semana 1 oficial em `24/06/2016`), **Hall de Recordes**, **Cards Sociais PNG** e vídeos animados em **60fps** no estilo **Billboard Chart History** (linhas Bézier) e **YouTube Chart Race** (corrida de barras).
+  <h1>LastChart Studio Pro</h1>
+
+  <p>
+    <strong>Seu gosto. Sua era. Seu palco.</strong><br />
+    Transforme seu histórico do Last.fm em rankings semanais auditáveis, recordes pessoais, premiações e vídeos animados em 60fps.
+  </p>
+
+  <p>
+    <img src="https://img.shields.io/badge/versão-0.1.4%20beta-10b981?style=flat-square" alt="Versão 0.1.4 beta" />
+    <img src="https://img.shields.io/badge/React-19-61dafb?style=flat-square&logo=react&logoColor=111" alt="React 19" />
+    <img src="https://img.shields.io/badge/TypeScript-5.9-3178c6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.9" />
+    <img src="https://img.shields.io/badge/Vite-8-646cff?style=flat-square&logo=vite&logoColor=white" alt="Vite 8" />
+    <img src="https://img.shields.io/badge/Supabase-Auth%20%26%20Storage-3ecf8e?style=flat-square&logo=supabase&logoColor=111" alt="Supabase" />
+    <img src="https://img.shields.io/badge/PWA-Offline%20Ready-0d141c?style=flat-square" alt="PWA" />
+  </p>
+</div>
+
+---
+
+## Sobre o Projeto
+
+**LastChart Studio Pro** é um aplicativo web e **PWA** independente integrado à API oficial do **Last.fm**, enriquecido com metadados do **iTunes**, **MusicBrainz** e **Wikidata**, e sincronizado com contas privadas via **Supabase**.
+
+Ele transforma seus scrobbles em tabelas semanais determinísticas no padrão **ZeroCharts** (sexta-feira `00:00` a quinta-feira `23:59`), gera gráficos e vídeos animados em **60fps**, organiza conquistas, premiações pessoais e comparações entre perfis — tudo com armazenamento local rápido em `IndexedDB` e backup privado na nuvem.
+
+---
 
 ## Principais Recursos
 
-- **Tabela Semanal Padrão ZeroCharts**: corte determinístico de sexta `00:00` a quinta `23:59` via API `Temporal`, filtro de anos (`2016`–hoje ou todo o histórico) aplicado após o cálculo real de pico, semanas no chart, semanas em `#1` e *chart run* sem misturar épocas.
-- **Estúdio 60fps (Linhas & Corrida de Barras)**:
-  - **Trajetória em Linhas (Billboard)**: curvas Bézier suaves, escala fixa `Top 100` (além de `50`, `30`, `20` e `10`), grade horizontal limpa (`#1`, `#10` com faixa destacada, `#20`, `#40`, `#60`, `#80`, `#100`), transição direta de ranking sem efeito roleta, coroa dourada + confetes ao atingir `#1`, pulso neon + estrelas ao entrar no Top 10, início e fim inteligentes preservando *re-entries*.
-  - **Corrida de Reproduções (YouTube)**: barras horizontais animadas por reproduções acumuladas ou semanais, capas circulares na ponta e ultrapassagens em tempo real.
-  - **Seleção Livre & Discografia Completa**: escolha itens avulsos ou coloque toda a discografia ouvida de qualquer artista para competir sem limites artificiais, com controles de velocidade, espaçamento, espessura, cores/paletas, tamanho de capa/texto, formatos `16:9`, `9:16` e `1:1`, trilha de áudio opcional e exportação em vídeo (`WebM`/`MP4`) ou quadro `PNG`.
-- **Recursos Além do Last.fm**:
-  - **Enriquecimento de Capas & Prévia de Áudio 30s**: preenchimento automático de capas ausentes (600×600) e reprodutor flutuante `MiniPlayer` via proxy `/api/itunes`.
-  - **Card Semanal Top 10 (PNG 1080×1350)**: imagem pronta para compartilhamento em redes sociais.
-  - **Hall de Recordes & Certificações**: maiores domínios em `#1`, longevidade no Top 100, maiores saltos, maiores estreias e certificações pessoais (Prata, Ouro, Platina, 2× Platina e Diamante).
-  - **Mesclagem Auditável de Aliases/Edições**: unifique variações de faixas, álbuns ou artistas localmente com reversão instantânea, preservando os scrobbles originais intactos no `IndexedDB`.
-- **Charts & prêmios (Spotlight)**: edição pessoal com nome próprio, premiação com as **100 categorias da 69ª edição do Grammy (2027)** — nome oficial preservado e rótulo pt-BR —, cédula com voto pessoal e sugestões por critérios explícitos, revisão e **cerimônia** com suspense, cortinas, revelação e confetes (pular, rever, próxima, movimento reduzido). Simulação independente, sem vínculo com a Recording Academy.
-- **Comparação de perfis**: segundo perfil Last.fm (ou backup) em namespace próprio, mesmo intervalo civil/fuso, cobertura de cada lado, itens em comum/exclusivos e sobreposição de gosto explicada.
-- **Catálogo verificado e tempo ouvido**: gênero, lançamento e versões (ao vivo, remaster, remix…) do catálogo iTunes com fonte, data e confiança; revisão manual identificada; tempo estimado somando só durações confirmadas, com a cobertura em %.
-- **Trilha do #1**: modos manual, automático (associa arquivos da sua biblioteca local por etiquetas ID3/MP4/Vorbis) e automático com prioridade manual. As prévias do iTunes não são sincronizadas com animação/vídeo (regra da Apple).
-- **Projetos entre aparelhos**: chave de sincronização própria e cifragem AES-GCM no aparelho; servidor guarda só bytes cifrados (Upstash Redis via Vercel). Alternativa sem servidor: Exportar/Importar projeto.
-- **Notificações de marcos (opt-in)**: novo #1, certificações, aniversários de #1 e recordes, com resumo diário e horário silencioso em 24 h; com o app fechado, Web Push diário (novo #1 da semana e recorde semanal).
-- **Carreira e Grammys oficiais**: primeiro lançamento e álbuns (MusicBrainz), vitórias e indicações (Wikidata) na tela de cada artista, álbum ou música; homônimos pedem escolha. Artista Revelação exclui quem já concorreu ao Grammy.
-- **Extras & prêmios**: aba própria com instruções de uso de cada recurso. Premiação com **júri automático** (6 jurados com critérios públicos, resultado lacrado) ou modo híbrido (você escolhe os indicados, o júri decide), elegibilidade por lançamento e Artista Revelação pela carreira no catálogo, comentários dos jurados e manchetes fictícias com dados reais.
-- **Seu perfil musical**: 16 perfis em 4 eixos, selos, relógio de audição e **signo musical** com árvore de habilidades, por semana, mês, ano ou todo o histórico.
-- **Comparação de até 5 perfis**: duelo, matriz de afinidade, parada do grupo, o que todos ouvem e quem ouviu primeiro.
-- **Para qualquer pessoa**: tutorial de boas-vindas para conectar o próprio Last.fm e link de convite (`/?convite=1`).
-- **Design Adaptado para Smartphones (Samsung Galaxy S Ultra / One UI & iOS)**: modos Escuro, Claro e Sistema, PWA instalável com cache offline do histórico sincronizado, zero truncamento de ícones/botões entre `320px` e `430px` CSS (`DPR 3.75`) e transições nativas (`View Transitions API` + `<dialog>` top-layer).
+### Charts & Histórico Auditável
+- **Tabela Semanal Padrão ZeroCharts:** corte determinístico de sexta `00:00` a quinta `23:59` com `Temporal`, cálculo real de pico, semanas no chart, semanas em `#1` e *chart run* preservados sem misturar épocas.
+- **Hall de Recordes & Certificações:** maiores domínios em `#1`, longevidade no Top 100, maiores saltos, maiores estreias e certificações pessoais (Prata, Ouro, Platina, 2× Platina e Diamante).
+- **Mesclagem Auditável de Aliases:** unifique variações de faixas, álbuns ou artistas localmente com reversão instantânea, sem alterar os scrobbles originais salvos no `IndexedDB`.
+- **Card Semanal Top 10 (`PNG 1080×1350`):** pronto para compartilhar em redes sociais.
 
-## Desenvolvimento Local
+### Estúdio de Vídeo 60fps
+- **Trajetória em Linhas (estilo Billboard):** curvas Bézier suaves, escalas `Top 10` a `Top 100`, grade limpa, coroa e confetes ao atingir `#1`, destaque ao entrar no Top 10 e suporte a *re-entries*.
+- **Corrida de Reproduções (estilo Chart Race):** barras horizontais animadas por reproduções acumuladas ou semanais, capas circulares e ultrapassagens em tempo real.
+- **Exportação Completa:** formatos `16:9`, `9:16` e `1:1`, personalização de paleta/velocidade/espessura, **Trilha do #1** (arquivos locais via tags ID3/MP4/Vorbis) e exportação em `WebM`/`MP4` ou `PNG`.
 
-1. Instale as dependências (Node `>= 20.19.0`):
-   ```bash
-   npm install
-   ```
-2. Copie `.env.example` para `.env.local` e preencha sua chave da API do Last.fm:
-   ```bash
-   cp .env.example .env.local
-   ```
-   ```env
-   LASTFM_API_KEY=sua_chave_aqui
-   ```
-3. Inicie o ambiente de desenvolvimento (com proxy local automático para `/api/lastfm` e `/api/itunes`):
-   ```bash
-   npm run dev
-   ```
+### Spotlight, Premiações & Perfil Musical
+- **Spotlight & Cerimônia:** edição pessoal com as **100 categorias da 69ª edição do Grammy (2027)**, votação pessoal, **júri automático** (6 jurados com critérios explícitos) ou modo híbrido, e cerimônia animada com revelação e confetes *(simulação independente, sem vínculo com a Recording Academy)*.
+- **Carreira & Grammys Oficiais:** discografia e estreias via **MusicBrainz** e indicações/vitórias via **Wikidata**.
+- **Perfil Musical & Comparação:** 16 perfis musicais em 4 eixos, relógio de audição, signo musical e comparação de até **5 perfis** com matriz de afinidade e parada do grupo.
+- **Catálogo Enriquecido:** capas em alta resolução (`600×600`), prévias de 30s com `MiniPlayer` flutuante e estimativa de tempo ouvido.
 
-## Scripts e Verificação
+### Conta Privada, Backup & Mobile
+- **Autenticação & Backup na Nuvem:** login obrigatório com confirmação por código de e-mail, isolamento por conta no `IndexedDB` e backup comprimido com verificação de integridade (`SHA-256`) no **Supabase** (com RLS).
+- **Sincronização entre Aparelhos:** transferência por QR Code/link com cifragem ponta a ponta `AES-GCM` ou exportação/importação manual de projeto.
+- **PWA & Notificações:** instalável no celular e desktop, temas Claro/Escuro/Sistema, suporte offline do histórico e notificações Web Push de marcos (opt-in).
+
+---
+
+## Tecnologias Utilizadas
+
+| Camada | Tecnologias |
+| --- | --- |
+| **Frontend** | React 19, TypeScript 5.9, Vite 8, Web Workers, Canvas 2D, `Temporal` polyfill |
+| **Armazenamento Local** | IndexedDB (`idb`), LocalStorage isolado por workspace, Service Worker PWA |
+| **Autenticação & Backup** | Supabase Auth (PKCE + OTP), Postgres RPC, Supabase Storage privado com RLS |
+| **APIs & Serverless** | Vercel Functions (`/api/*`), Netlify Functions, Cloudflare Pages Functions, Last.fm, iTunes, MusicBrainz, Wikidata, Web Push |
+| **Qualidade & Testes** | Vitest, `fake-indexeddb`, TypeScript strict (`tsc --noEmit`) |
+
+---
+
+## Como Rodar Localmente
+
+### Pré-requisitos
+- **Node.js `>= 20.19.0`**
+- Chave da API do [Last.fm](https://www.last.fm/api/account/create)
+- Projeto ativo no [Supabase](https://supabase.com/) (para login e backup privado)
+
+### Passo a passo
 
 ```bash
-npm run typecheck   # Verificação estrita TypeScript (tsc --noEmit)
-npm test            # Suíte unitária Vitest (calendário, charts, aliases, API, IndexedDB)
-npm run build       # Typecheck + build de produção em dist/
+# 1. Instale as dependências
+npm install
+
+# 2. Crie o arquivo de ambiente a partir do modelo
+cp .env.example .env.local
+
+# 3. Inicie o servidor de desenvolvimento (com rotas /api locais)
+npm run dev
 ```
 
-## Publicação sem Badge no Plano Gratuito (Vercel ou Cloudflare Pages)
+### Variáveis de Ambiente Principais
 
-O projeto possui adaptadores serverless prontos tanto para **Vercel** ([`vercel.json`](vercel.json) + [`api/`](api/)) quanto para **Cloudflare Pages** ([`functions/api/`](functions/api/)), funcionando exatamente igual à Netlify (mesma API Last.fm, mesmas capas/prévias iTunes, HTTPS e PWA), **sem exibir nenhum selo na tela no plano gratuito**:
+| Variável | Onde configurar | Finalidade |
+| --- | --- | --- |
+| `LASTFM_API_KEY` | Servidor / `.env.local` | Proxy oficial da API do Last.fm (`/api/lastfm`) |
+| `VITE_SUPABASE_URL` | Cliente e Servidor | URL do projeto Supabase |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Cliente e Servidor | Chave pública (*publishable/anon*) protegida por RLS |
+| `BLOB_READ_WRITE_TOKEN` | Servidor (opcional) | Armazenamento privado da sincronização entre aparelhos (`/api/sync`) |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | Servidor (opcional) | Notificações Web Push com o app fechado |
+| `CRON_SECRET` | Servidor (opcional) | Proteção do cron diário de notificações (`/api/push-cron`) |
 
-### Opção A — Vercel (Recomendado)
-1. Acesse https://vercel.com/new e importe o repositório `davidsilvagx/ChartsDavid`.
-2. Em **Environment Variables**, adicione `LASTFM_API_KEY` com sua chave da API do Last.fm.
-3. Clique em **Deploy** (`vercel.json` configura automaticamente `npm run build`, `dist` e `/api/*`).
+> Veja todas as opções comentadas em [`.env.example`](.env.example).
 
-Sincronização entre aparelhos e push: o projeto usa um **Vercel Blob privado** (`vercel blob create-store charts-david-sync --access private`), que injeta `BLOB_READ_WRITE_TOKEN`. Para notificações com o app fechado, configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` e `CRON_SECRET`; o cron diário está em `vercel.json` (`/api/push-cron`). Carreira e Grammys oficiais vêm do MusicBrainz e do Wikidata por `/api/career`, sem chave.
+---
 
-### Opção B — Cloudflare Pages
-1. Acesse **Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git** e selecione `davidsilvagx/ChartsDavid`.
-2. Configure **Build command**: `npm run build` e **Build output directory**: `dist`.
-3. Em **Settings → Environment variables**, adicione `LASTFM_API_KEY` e publique.
+## Scripts Disponíveis
 
-## Publicação na Netlify
+```bash
+npm run dev            # Servidor de desenvolvimento com proxy /api local
+npm run typecheck      # Verificação estrita TypeScript (tsc --noEmit)
+npm test               # Executa a suíte de testes unitários com Vitest
+npm run build          # Typecheck + build de produção em dist/
+npm run preview        # Pré-visualiza o build de produção localmente
+npm run version:check  # Verifica consistência entre manifesto, package.json e CHANGELOG
+```
 
-O projeto já inclui [`netlify.toml`](netlify.toml) e as Netlify Functions em [`netlify/functions/`](netlify/functions/):
+---
 
-1. Conecte o repositório `ChartsDavid` na **Netlify**.
-2. Em **Site configuration → Environment variables**, adicione:
-   - `LASTFM_API_KEY`: sua chave oficial da API do Last.fm (a chave permanece exclusivamente nas Functions do servidor e nunca é exposta no bundle público).
-3. As configurações de build são detectadas automaticamente pelo `netlify.toml`:
-   - **Build command**: `npm run build`
-   - **Publish directory**: `dist`
-   - **Functions directory**: `netlify/functions`
+## Deploy
 
-## Documentação Técnica
+O projeto já inclui adaptadores prontos para três plataformas:
 
-Consulte [`docs/PROJETO-TECNICO.md`](docs/PROJETO-TECNICO.md) para as especificações completas de calendário, desempate determinístico, tratamento de semanas ausentes, cache em `IndexedDB` e arquitetura do motor gráfico 60fps.
+- **Vercel (Recomendado):** [`vercel.json`](vercel.json) + [`api/`](api/) — importe o repositório na Vercel, configure as variáveis de ambiente e publique.
+- **Cloudflare Pages:** [`functions/api/`](functions/api/) — build `npm run build`, saída `dist`.
+- **Netlify:** [`netlify.toml`](netlify.toml) + [`netlify/functions/`](netlify/functions/).
+
+> Para produção com contas privadas, execute a migration SQL em [`supabase/migrations/`](supabase/migrations/) no seu projeto Supabase e configure as URLs de redirecionamento de autenticação.
+
+---
+
+## Documentação Adicional
+
+- [`docs/PROJETO-TECNICO.md`](docs/PROJETO-TECNICO.md) — arquitetura, regras de calendário, desempate e motor gráfico 60fps
+- [`docs/LOGIN-E-SINCRONIZACAO.md`](docs/LOGIN-E-SINCRONIZACAO.md) — fluxo de autenticação, RLS e sincronização de snapshots
+- [`CHANGELOG.md`](CHANGELOG.md) — histórico de versões e entregas

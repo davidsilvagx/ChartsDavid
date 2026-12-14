@@ -1,5 +1,35 @@
 import { createClient } from "@supabase/supabase-js";
 // Publishable key: designed to be public. Private data is protected by Auth + database/Storage RLS.
+const AUTH_TIMEOUT_MS = 20_000;
+const STORAGE_TIMEOUT_MS = 120_000;
+
+export function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  timeoutMs: number,
+  fetcher: typeof fetch = fetch,
+): Promise<Response> {
+  const controller = new AbortController();
+  const upstream = init?.signal;
+  const onAbort = () => controller.abort(upstream?.reason);
+  if (upstream) {
+    if (upstream.aborted) controller.abort(upstream.reason);
+    else upstream.addEventListener("abort", onAbort, { once: true });
+  }
+  const timer = setTimeout(() => {
+    controller.abort(new DOMException("Tempo limite excedido.", "TimeoutError"));
+  }, timeoutMs);
+  return fetcher(input, { ...init, signal: controller.signal }).finally(() => {
+    clearTimeout(timer);
+    upstream?.removeEventListener("abort", onAbort);
+  });
+}
+
+const requestTimeoutFor = (input: RequestInfo | URL) => {
+  const url = input instanceof Request ? input.url : String(input);
+  return /\/auth\/v1\//.test(url) ? AUTH_TIMEOUT_MS : STORAGE_TIMEOUT_MS;
+};
+
 export const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL ||
     "https://qyzelexnjoquhrlcelvz.supabase.co",
@@ -8,12 +38,7 @@ export const supabase = createClient(
   {
     global: {
       fetch: (input, init) =>
-        fetch(input, {
-          ...init,
-          signal: init?.signal
-            ? AbortSignal.any([init.signal, AbortSignal.timeout(120000)])
-            : AbortSignal.timeout(120000),
-        }),
+        fetchWithTimeout(input, init, requestTimeoutFor(input)),
     },
     auth: {
       flowType: "pkce",
@@ -28,9 +53,17 @@ export const supabase = createClient(
 export const verificationClient = () => createClient(
   import.meta.env.VITE_SUPABASE_URL || "https://qyzelexnjoquhrlcelvz.supabase.co",
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "sb_publishable_nmcr3oTT40jamGIeP9Vgvw_RP4CaNEB",
-  { auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:"lastchart-verification-only"},global:{fetch:(input,init)=>fetch(input,{...init,signal:AbortSignal.timeout(30000)})} },
+  { auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:"lastchart-verification-only"},global:{fetch:(input,init)=>fetchWithTimeout(input,init,AUTH_TIMEOUT_MS)} },
 );
 export const authRedirect = () => `${location.origin}/?account=callback`;
+export function isNetworkAuthError(error: unknown): boolean {
+  if (!error) return false;
+  if (error instanceof TypeError) return true;
+  const err = error as { name?: string; status?: number; message?: string };
+  if (err.name === "AuthRetryableFetchError" || err.name === "TimeoutError" || err.name === "AbortError") return true;
+  if (err.status === 0) return true;
+  return typeof err.message === "string" && /failed to fetch|networkerror|load failed|tempo limite|err_name_not_resolved/i.test(err.message);
+}
 export function accountError(error: unknown): string {
   const code = (error as { code?: string })?.code;
   const known: Record<string, string> = {
@@ -49,8 +82,8 @@ export function accountError(error: unknown): string {
   };
   return (
     known[code ?? ""] ||
-    (error instanceof TypeError
-      ? "Sem conexão. Seus dados continuam neste aparelho."
+    (isNetworkAuthError(error)
+      ? "Não foi possível conectar ao servidor de login. Verifique sua internet ou tente novamente em instantes."
       : "Não foi possível concluir. Tente novamente em instantes.")
   );
 }

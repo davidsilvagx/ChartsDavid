@@ -31,8 +31,8 @@ export function AuthForm({onStep}:{onStep:(step:string)=>void}){
   setBusy(true);
   try{
    if(step==='login'){
-    account.prepareLogin(carry,email);sessionStorage.setItem('lastchart-account:entering','1');
-    const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});if(error){sessionStorage.removeItem('lastchart-account:entering');throw error;}setPassword('');
+    account.prepareLogin(carry,email);try{sessionStorage.setItem('lastchart-account:entering','1');}catch{/* Storage restrito */}
+    const {error}=await supabase.auth.signInWithPassword({email:email.trim(),password});if(error){try{sessionStorage.removeItem('lastchart-account:entering');}catch{/* Storage restrito */}throw error;}setPassword('');
    }else if(step==='password'){
     account.prepareLogin(carry,email);
     const {error}=await supabase.auth.signUp({email:email.trim(),password,options:{emailRedirectTo:authRedirect()}});if(error)throw error;
@@ -42,7 +42,7 @@ export function AuthForm({onStep}:{onStep:(step:string)=>void}){
    }else if(step==='reset'){
     const {error}=await supabase.auth.resetPasswordForEmail(email.trim(),{redirectTo:authRedirect()});if(error)throw error;setNotice('Se esse e-mail tiver conta, o link vai chegar por lá. Abra-o neste mesmo navegador.');
    }else if(step==='recovery'){
-    const {error}=await supabase.auth.updateUser({password});if(error)throw error;setPassword('');setConfirm('');sessionStorage.removeItem('lastchart-account:recovery');await account.signOut();account.finishRecovery();go('login');setNotice('Senha atualizada. Entre para voltar ao seu palco.');
+    const {error}=await supabase.auth.updateUser({password});if(error)throw error;setPassword('');setConfirm('');try{sessionStorage.removeItem('lastchart-account:recovery');}catch{/* Storage restrito */}await account.signOut();account.finishRecovery();go('login');setNotice('Senha atualizada. Entre para voltar ao seu palco.');
    }
   }catch(err){if(step==='login'&&(err as {code?:string}).code==='email_not_confirmed'){setPassword('');setCode('');go('verify');setNotice('Confirme seu e-mail para entrar. Use o código recebido ou peça outro.');}else setError(step==='verify'?'Código inválido ou expirado. Confira o e-mail ou peça outro código.':accountError(err));}finally{setBusy(false);}
  };

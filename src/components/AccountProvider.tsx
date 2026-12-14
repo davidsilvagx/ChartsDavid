@@ -38,6 +38,12 @@ import {
 
 const preferenceSignature = () => JSON.stringify(captureWorkspace());
 const AccountGate = lazy(() => import("./AccountGate").then(m => ({default:m.AccountGate})));
+const AUTH_FALLBACK_MS = 5_000;
+const AUTH_WATCHDOG_MS = 22_000;
+const INITIAL_BOOT_GUARD_MS = 15_000;
+const readSessionFlag = (key: string) => { try { return sessionStorage.getItem(key) === "1"; } catch { return false; } };
+const writeSessionFlag = (key: string) => { try { sessionStorage.setItem(key, "1"); } catch { /* Storage restrito */ } };
+const clearSessionFlag = (key: string) => { try { sessionStorage.removeItem(key); } catch { /* Storage restrito */ } };
 interface AccountContextValue {
   session: Session | null;
   recovery: boolean;
@@ -59,13 +65,13 @@ export const useAccount = () => {
 export function AccountProvider({ children }: { children: ReactNode }) {
   const [signingOut, setSigningOut] = useState(false);
   const leaving = useRef(false);
-  const [entering,setEntering]=useState(()=>{try{return sessionStorage.getItem("lastchart-account:entering")==="1";}catch{return false;}});
+  const [entering,setEntering]=useState(()=>readSessionFlag("lastchart-account:entering"));
   const [session, setSession] = useState<Session | null>(null),
     [ready, setReady] = useState(false),
     [booting,setBooting] = useState(true),
     [authFailed,setAuthFailed] = useState(false),
     [recovery, setRecovery] = useState(
-      () => { try { return sessionStorage.getItem("lastchart-account:recovery") === "1"; } catch { return false; } },
+      () => readSessionFlag("lastchart-account:recovery"),
     );
   const [status, setStatus] = useState(""),
     [busy, setBusy] = useState(false),
@@ -83,27 +89,36 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     authGeneration = useRef(0);
   useEffect(() => {
     alive.current = true;
+    let settled = false;
     const mountedOwner = workspaceOwner();
+    const clearGuards = () => {
+      clearTimeout(fallbackTimer);
+      clearTimeout(watchdogTimer);
+    };
     const accept = async (_next: Session | null, event?: string) => {
       if (!alive.current || switching.current) return;
+      settled = true;
+      clearTimeout(fallbackTimer);
       const authAttempt=++authGeneration.current;
       setAuthFailed(false);
       // Read the current persisted session, not a queued event from another tab.
       let next: Session | null;
       try {next=await verifiedSession(supabase.auth);}
       catch {
+        clearTimeout(watchdogTimer);
         if(alive.current && authAttempt===authGeneration.current){setReady(false);setAuthFailed(true);setSigningOut(false);leaving.current=false;setStatus("Sua sessão não pôde ser confirmada. Verifique a conexão e tente novamente.");}
         return;
       }
       if (event === "PASSWORD_RECOVERY" && next) {
-        sessionStorage.setItem("lastchart-account:recovery", "1");
+        writeSessionFlag("lastchart-account:recovery");
         setRecovery(true);
       }
       if (!alive.current || authAttempt!==authGeneration.current) return;
-      if(next && sessionStorage.getItem("lastchart-account:entering")==="1")setEntering(true);
+      if(next && readSessionFlag("lastchart-account:entering"))setEntering(true);
       const owner = next?.user.id ?? "guest";
       if (workspaceOwner() !== owner) {
         switching.current = true;
+        clearGuards();
         try {
           const activate = async () => {
             const current=await supabase.auth.getSession();
@@ -137,7 +152,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         }
         return;
       }
-      if(mountedOwner!==owner){location.reload();return;}
+      if(mountedOwner!==owner){clearGuards();location.reload();return;}
+      clearGuards();
       sessionRef.current = next;
       setSession(next);
       if(!next)setBooting(false);
@@ -146,8 +162,19 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     const { data } = supabase.auth.onAuthStateChange((event, next) => {
       setTimeout(() => void accept(next, event), 0);
     });
-    // INITIAL_SESSION is emitted by the SDK after initialization. Calling
-    // getSession again here used to race that same event during tab reloads.
+    // Fallback if INITIAL_SESSION fails to emit (e.g. storage/lock hiccup after clearing data).
+    const fallbackTimer = setTimeout(() => {
+      if (!settled && alive.current && !switching.current) void accept(null, "INITIAL_FALLBACK");
+    }, AUTH_FALLBACK_MS);
+    const watchdogTimer = setTimeout(() => {
+      if (alive.current && !switching.current) {
+        setReady(false);
+        setAuthFailed(true);
+        setSigningOut(false);
+        leaving.current = false;
+        setStatus("O carregamento do login demorou demais. Verifique a conexão e tente novamente.");
+      }
+    }, AUTH_WATCHDOG_MS);
     const changed = (e: StorageEvent) => {
       if (e.key !== "lastchart-account:workspace-owner" || e.newValue === (sessionRef.current?.user.id ?? mountedOwner)) return;
       setReady(false);
@@ -156,6 +183,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     window.addEventListener("storage", changed);
     return () => {
       alive.current = false;
+      clearGuards();
       data.subscription.unsubscribe();
       window.removeEventListener("storage", changed);
     };
@@ -327,21 +355,26 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       if (preferences && preferences !== next) schedule();
       preferences = next;
     }, 4000);
+    let bootGuard: ReturnType<typeof setTimeout> | undefined;
     const initial = setTimeout(async () => {
+      bootGuard = setTimeout(() => {
+        if (alive.current) setBooting(false);
+      }, INITIAL_BOOT_GUARD_MS);
       try {
         const base=await readAccountBase();
-        if(base)setBooting(false);
+        if(base){clearTimeout(bootGuard);setBooting(false);}
         await sync();
         // Keep any edits made after a failed/offline first restore for an explicit merge later.
         if(!base&&!await readAccountBase()&&!conflictRef.current)localStorage.setItem(`lastchart-account:import-guest:${session.user.id}`,'1');
       } catch {setStatus('Não foi possível receber o backup agora. Seus dados locais continuam preservados.');}
-      finally {initializing.current=false;if(alive.current)setBooting(false);}
+      finally {clearTimeout(bootGuard);initializing.current=false;if(alive.current)setBooting(false);}
     }, 0);
     window.addEventListener("lastchart-data-changed", changed);
     window.addEventListener("online", online);
     document.addEventListener("visibilitychange", visible);
     return () => {
       clearTimeout(initial);
+      clearTimeout(bootGuard);
       clearTimeout(debounce);
       clearInterval(poll);
       clearInterval(localPoll);
@@ -350,7 +383,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       document.removeEventListener("visibilitychange", visible);
     };
   }, [ready, session?.user.id, sync, recovery]);
-  useEffect(()=>{if(!entering||!ready||!session||booting)return;const timer=setTimeout(()=>{sessionStorage.removeItem("lastchart-account:entering");setEntering(false);},950);return()=>clearTimeout(timer);},[entering,ready,session?.user.id,booting]);
+  useEffect(()=>{if(!entering||!ready||!session||booting)return;const timer=setTimeout(()=>{clearSessionFlag("lastchart-account:entering");setEntering(false);},950);return()=>clearTimeout(timer);},[entering,ready,session?.user.id,booting]);
   useEffect(() => { if (ready && !session && signingOut) { leaving.current = false; setSigningOut(false); } }, [ready, session, signingOut]);
   const signOut = async () => {
     if (leaving.current) return;
@@ -361,12 +394,18 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     try {
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.motion === 'reduced';
       await logoutWithTransition(supabase.auth, reduced ? 0 : 450);
-      sessionStorage.removeItem('lastchart-account:entering');
+      clearSessionFlag('lastchart-account:entering');
     } catch (error) {
       leaving.current = false;
       setSigningOut(false);
       throw error;
     }
+  };
+  const resetLocalSession = async () => {
+    try { await supabase.auth.signOut({ scope: "local" }); } catch { /* Ignore if already cleared. */ }
+    clearSessionFlag("lastchart-account:entering");
+    clearSessionFlag("lastchart-account:recovery");
+    location.reload();
   };
   return (
     <AccountContext.Provider
@@ -374,7 +413,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         session,
         recovery,
         finishRecovery: () => {
-          sessionStorage.removeItem("lastchart-account:recovery");
+          clearSessionFlag("lastchart-account:recovery");
           setRecovery(false);
         },
         prepareLogin: (value, email) => {
@@ -394,7 +433,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       ) : ready && !booting ? (
         <>{children}{entering&&<AccountLoading overlay message="Seu palco está pronto ✦"/>}</>
       ) : (
-        <AccountLoading message={status || "Afinando seu backstage…"} onRetry={authFailed?()=>location.reload():undefined}/>
+        <AccountLoading message={status || "Afinando seu backstage…"} onRetry={authFailed?()=>location.reload():undefined} onReset={authFailed?()=>void resetLocalSession():undefined}/>
       )}
       </div>
       {signingOut && <AccountLoading overlay exit message="Até o próximo play ✦"/>}
