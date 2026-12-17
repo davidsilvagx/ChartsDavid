@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleHelp,
+  Compass,
   Crown,
   Download,
   Disc3,
@@ -27,6 +28,7 @@ import {
   ImageDown,
   Library,
   List,
+  Minimize2,
   Radio,
   Link2,
   Moon,
@@ -37,6 +39,7 @@ import {
   Search,
   Settings2,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   Sun,
@@ -101,8 +104,11 @@ import { AvatarPickerModal, ProfileAvatar, getAvatarLabel } from './components/A
 import { PlatformsHub, PlatformsModal, SourceFilterBar } from './components/Platforms';
 import { ChartCanvas } from './components/ChartCanvas';
 import { GramophoneIcon } from './components/Gramophone';
-import { NavCharts, NavExtras, NavHome, NavLibrary, NavSettings, NavStudio } from './components/NavIcons';
+import { NavCharts, NavExtras, NavHome, NavLibrary, NavMenu, NavRecap, NavSettings, NavStudio } from './components/NavIcons';
 import type { ExtrasTarget } from './components/Extras';
+import type { RecapViewMode } from './components/RecapHub';
+import { CompactCustomizerModal, ResourceMenuModal } from './components/ResourceMenu';
+import { readWorkspacePrefs, saveWorkspacePrefs, type ResourceId, type WorkspacePrefs } from './lib/workspacePrefs';
 import { shareInvite } from './lib/invite';
 import type { SpotlightTab } from './components/Spotlight';
 import { emptyMetaFilter, metaMatches, type MetaFilter } from './lib/metaFilter';
@@ -113,12 +119,12 @@ import { artworkColor, chromeFor, setChromeBase } from './lib/chrome';
 import { NotificationsPanel, useMilestoneNotifications } from './components/Notifications';
 import { Duration, DurationContext } from './components/Duration';
 import { formatWeeks } from './lib/duration';
-import { QuickAccess, type QuickTarget } from './components/QuickAccess';
+import { QuickAccess } from './components/QuickAccess';
 import { LiveCharts } from './components/LiveCharts';
 import { checkAndPullNewer, pullRemoteProject } from './lib/projectSync';
 import './styles.css';
 
-type Page = 'overview' | 'charts' | 'studio' | 'extras' | 'library' | 'settings';
+type Page = 'overview' | 'charts' | 'recap' | 'studio' | 'extras' | 'library' | 'settings';
 interface InstallPrompt extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: string }>;
@@ -127,6 +133,7 @@ interface InstallPrompt extends Event {
 const nav = [
   { id: 'overview', label: 'Visão geral', shortLabel: 'Início', icon: NavHome },
   { id: 'charts', label: 'Meus charts', shortLabel: 'Charts', icon: NavCharts },
+  { id: 'recap', label: 'Recap & Hall', shortLabel: 'Recap', icon: NavRecap },
   { id: 'studio', label: 'Estúdio', shortLabel: 'Estúdio', icon: NavStudio },
   { id: 'extras', label: 'Extras & prêmios', shortLabel: 'Extras', icon: NavExtras },
   { id: 'library', label: 'Biblioteca', shortLabel: 'Acervo', icon: NavLibrary },
@@ -143,6 +150,8 @@ const OfficialAwards = lazy(() => import('./components/OfficialAwards').then(m =
 const AccountPanel = lazy(() => import('./components/AccountPanel').then(m => ({ default: m.AccountPanel })));
 const DeviceSync = lazy(() => import('./components/DeviceSync').then(m => ({ default: m.DeviceSync })));
 const AnnualRecords = lazy(() => import('./components/AnnualRecords').then(m => ({ default: m.AnnualRecords })));
+const RecapHub = lazy(() => import('./components/RecapHub').then(m => ({ default: m.RecapHub })));
+const CompactDashboard = lazy(() => import('./components/CompactDashboard').then(m => ({ default: m.CompactDashboard })));
 const Loading = () => <div className="spotlight-loading" role="status"><MusicLoader size="md" /><span>Carregando…</span></div>;
 
 const kindLabels: Record<Kind, string> = { tracks: 'Músicas', albums: 'Álbuns', artists: 'Artistas' };
@@ -177,6 +186,11 @@ function App() {
   const [year, setYear] = useState('all');
   const [historyOpen, setHistoryOpen] = useState(false);
   const [spotlightTab,setSpotlightTab]=useState<SpotlightTab|null>(null);
+  const [workspacePrefs, setWorkspacePrefs] = useState<WorkspacePrefs>(() => readWorkspacePrefs());
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [customizerOpen, setCustomizerOpen] = useState(false);
+  const [recapMode, setRecapMode] = useState<RecapViewMode>('recap');
+  const [recapAutoStories, setRecapAutoStories] = useState(false);
   // Primeira visita neste aparelho ou link de convite: mini-tutorial para usar o próprio Last.fm.
   const [showWelcome,setShowWelcome]=useState(()=>{try{return localStorage.getItem(`lastchart-studio:welcome-completed:${workspaceOwner()}`) !== '1';}catch{return true;}});
   const completeWelcome = () => { try { localStorage.setItem(`lastchart-studio:welcome-completed:${workspaceOwner()}`, '1'); } catch { /* session only */ } setShowWelcome(false); };
@@ -259,10 +273,105 @@ function App() {
     return () => clearTimeout(timer);
   }, [installed, showWelcome]);
   const dismissInstall = () => { setInstallOffer(false); try { localStorage.setItem('lastchart-studio:install-dismissed', '1'); } catch { /* optional */ } };
-  const quickOpen = (target: QuickTarget) => {
-    if (target === 'profile' || target === 'achievements') setSpotlightTab(target);
-    else if (target === 'live') { navigate('charts'); setChartsTab('live'); focusSection('.live-charts'); }
-    else { navigate('library'); setFavOnly(true); }
+  useEffect(() => { saveWorkspacePrefs(workspacePrefs); }, [workspacePrefs]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        if (document.querySelector('dialog[open]')) return;
+        e.preventDefault();
+        setMenuOpen(open => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const toggleCompactMode = (next?: boolean) => {
+    setWorkspacePrefs(p => ({ ...p, compactMode: typeof next === 'boolean' ? next : !p.compactMode }));
+  };
+  const toggleShortcutPin = (id: ResourceId) => {
+    setWorkspacePrefs(p => ({
+      ...p,
+      shortcuts: p.shortcuts.includes(id) ? p.shortcuts.filter(s => s !== id) : [...p.shortcuts, id],
+    }));
+  };
+  const openResource = (target: ResourceId) => {
+    switch (target) {
+      case 'recap-stories':
+        setRecapMode('recap');
+        setRecapAutoStories(true);
+        navigate('recap');
+        return;
+      case 'recap-report':
+        setRecapMode('recap');
+        setRecapAutoStories(false);
+        navigate('recap');
+        return;
+      case 'hall-of-fame':
+        setRecapMode('hall');
+        setRecapAutoStories(false);
+        navigate('recap');
+        return;
+      case 'charts-weekly':
+        setChartsTab('weekly');
+        navigate('charts');
+        return;
+      case 'charts-live':
+        setChartsTab('live');
+        navigate('charts');
+        focusSection('.live-charts');
+        return;
+      case 'charts-records':
+        setChartsTab('records');
+        navigate('charts');
+        return;
+      case 'history-explorer':
+        setHistoryOpen(true);
+        return;
+      case 'weekly-card':
+        if (known) void saveWeeklyCard();
+        else {
+          setChartsTab('weekly');
+          navigate('charts');
+          data.setNotice('Escolha uma semana sincronizada em Charts para gerar o card.');
+        }
+        return;
+      case 'studio':
+        navigate('studio');
+        return;
+      case 'awards':
+      case 'profile':
+      case 'achievements':
+      case 'compare':
+      case 'insights':
+        setSpotlightTab(target);
+        return;
+      case 'edition':
+        setSpotlightTab('chart');
+        return;
+      case 'library':
+        setFavOnly(false);
+        navigate('library');
+        return;
+      case 'favorites':
+        setFavOnly(true);
+        navigate('library');
+        return;
+      case 'catalog':
+        setFavOnly(false);
+        navigate('library');
+        focusSection('.catalog-panel');
+        return;
+      case 'platforms':
+        setPlatformsModal(true);
+        return;
+      case 'sync-devices':
+        navigate('settings');
+        focusSection('.device-sync');
+        return;
+      case 'settings':
+        navigate('settings');
+        return;
+    }
   };
   const newEntries = selected?.entries.filter(e => e.change === 'NEW').length ?? 0;
   const largestRise = selected?.entries
@@ -499,8 +608,12 @@ function App() {
     const seek = () => { const el = document.querySelector(selector); if (el) { el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' }); (el as HTMLElement).classList.add('is-spotlit'); setTimeout(() => (el as HTMLElement).classList.remove('is-spotlit'), 1600); } else if (tries++ < 40) setTimeout(seek, 100); };
     setTimeout(seek, 350);
   };
-  const openExtra = (target: ExtrasTarget | { page: 'charts' }) => {
+  const openExtra = (target: ExtrasTarget) => {
     if ('tab' in target) { setSpotlightTab(target.tab); return; }
+    if ('recap' in target) {
+      openResource(target.recap === 'stories' ? 'recap-stories' : 'hall-of-fame');
+      return;
+    }
     if ('action' in target && target.action === 'welcome') { setShowWelcome(true); return; }
     if ('action' in target && target.action === 'invite') { void shareInvite(data.setNotice, data.setError); return; }
     if ('action' in target) { if (known) void saveWeeklyCard(); else { navigate('charts'); data.setNotice('Escolha uma semana sincronizada em Charts para gerar o card.'); } return; }
@@ -594,8 +707,24 @@ function App() {
 
   const legendPalette = palettes.neon;
 
+  const compact = workspacePrefs.compactMode;
+  const pageTitle =
+    page === 'overview'
+      ? compact ? 'Meu painel compacto' : 'Sua música em escala cinematográfica.'
+      : page === 'recap'
+        ? 'Recap & Hall da Fama.'
+        : page === 'studio'
+          ? 'Dê movimento à sua história.'
+          : page === 'charts'
+            ? 'Rankings semanais auditáveis.'
+            : page === 'extras'
+              ? 'Extras para celebrar sua música.'
+              : page === 'library'
+                ? 'Seu acervo e certificações.'
+                : 'Calibre seu estúdio.';
+
   return (
-    <DurationContext.Provider value={settings.durationMode ?? 'weeks'}><ModalArtworkContext.Provider value={heroArtwork}><div className={`app-shell ${sidebarExpanded ? 'sidebar-expanded' : 'sidebar-collapsed'}`}>
+    <DurationContext.Provider value={settings.durationMode ?? 'weeks'}><ModalArtworkContext.Provider value={heroArtwork}><div className={`app-shell ${sidebarExpanded ? 'sidebar-expanded' : 'sidebar-collapsed'} ${compact ? 'is-compact-mode' : ''}`} data-density={compact ? 'compact' : 'full'}>
       <a href="#main" className="skip-link">
         Pular para o conteúdo
       </a>
@@ -632,7 +761,9 @@ function App() {
         </nav>
 
         <div className="sidebar-bottom">
-          <button type="button" className="sidebar-live" title="Live Charts" onClick={() => quickOpen('live')}><Radio size={18}/><span>Live Charts<small>A próxima era já começou</small></span><i/></button>
+          <button type="button" className="sidebar-help" title="Onde fica cada coisa (Ctrl/⌘+K)" onClick={() => setMenuOpen(true)}><Compass size={16}/><span>Onde fica tudo</span></button>
+          <button type="button" className={`sidebar-help ${compact ? 'is-active' : ''}`} title={compact ? 'Desativar Modo Compacto' : 'Ativar Modo Compacto'} onClick={() => toggleCompactMode()}><Minimize2 size={16}/><span>{compact ? 'Compacto ativo' : 'Modo compacto'}</span></button>
+          <button type="button" className="sidebar-live" title="Live Charts" onClick={() => openResource('charts-live')}><Radio size={18}/><span>Live Charts<small>A próxima era já começou</small></span><i/></button>
           <button type="button" className="sidebar-help" title="Tour pelo LastChart" onClick={() => setShowWelcome(true)}><Sparkles size={16}/><span>Tour pelo LastChart</span></button>
           <button type="button" className="sidebar-help" title="Metodologia ZeroCharts" onClick={() => setHelp(true)}>
             <CircleHelp size={16} />
@@ -652,7 +783,7 @@ function App() {
           <div className="breadcrumb">
             <span>LastChart Studio</span>
             <ChevronRight size={14} />
-            <strong>{nav.find(n => n.id === page)?.label}</strong>
+            <strong>{page === 'overview' && compact ? 'Painel Compacto' : nav.find(n => n.id === page)?.label}</strong>
           </div>
 
           <button type="button" className="mobile-brand" onClick={() => navigate('overview')}>
@@ -663,6 +794,16 @@ function App() {
           </button>
 
           <div className="topbar-actions">
+            <button
+              type="button"
+              className="button small topbar-finder"
+              onClick={() => setMenuOpen(true)}
+              title="Menu de recursos · Onde fica cada coisa (Ctrl/⌘+K)"
+            >
+              <Compass size={15} />
+              <span>Recursos</span>
+              <kbd>⌘K</kbd>
+            </button>
             <AccountEntry open={accountOpen} onOpenChange={setAccountOpen}/>
             <span className={`connection ${online ? '' : 'offline'}`}>
               <i />
@@ -686,7 +827,13 @@ function App() {
 
           </div>
         </header>
-        <QuickAccess onOpen={quickOpen}/>
+        <QuickAccess
+          prefs={workspacePrefs}
+          onOpen={openResource}
+          onOpenMenu={() => setMenuOpen(true)}
+          onOpenCustomizer={() => setCustomizerOpen(true)}
+          onToggleCompact={() => toggleCompactMode()}
+        />
 
         <main id="main">
           {isGuest && !guestDismissed && (
@@ -718,7 +865,26 @@ function App() {
             </aside>
           )}
 
-              {page==='overview'&&<section className="spotlight-entry"><div className="spotlight-entry-icon"><GramophoneIcon size={34}/></div><div><span className="eyebrow">SPOTLIGHT</span><h2>Seu gosto merece o palco.</h2><p>Premiação Grammy pessoal com júri ou voto, seu perfil musical e signo, comparação e recordes. Tudo em Extras.</p></div><button type="button" className="button" onClick={()=>navigate('extras')}><Sparkles size={16}/><span>Abrir Extras & prêmios</span></button></section>}
+          {page === 'overview' && !compact && (
+            <section className="spotlight-entry">
+              <div className="spotlight-entry-icon"><Crown size={32} /></div>
+              <div>
+                <span className="eyebrow">RECAP, HALL DA FAMA & PRÊMIOS</span>
+                <h2>Sua retrospectiva e seu palco em um só lugar.</h2>
+                <p>Stories estilo Wrapped e YouTube Music, Hall da Fama com lendas e marcos, Grammy pessoal, perfil musical e Modo Compacto sob medida.</p>
+              </div>
+              <div className="spotlight-entry-actions">
+                <button type="button" className="button primary small" onClick={() => openResource('recap-stories')}>
+                  <Play size={15} fill="currentColor" />
+                  <span>Abrir Recap & Hall</span>
+                </button>
+                <button type="button" className="button small" onClick={() => navigate('extras')}>
+                  <Sparkles size={15} />
+                  <span>Extras & prêmios</span>
+                </button>
+              </div>
+            </section>
+          )}
           {!online && (
             <div className="alert">
               <WifiOff size={18} />
@@ -753,94 +919,157 @@ function App() {
             </div>
           )}
 
-          <section className={`hero-banner ${pageArtwork ? 'has-ambient' : ''}`}>
-            {pageArtwork && (
-              <AmbientBackdrop src={pageArtwork} active={!!player?.playing} className="hero-ambient" />
-            )}
-            <div className="hero-rings" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </div>
-            <div className="hero-copy">
-              <div className="eyebrow">
-                <Sparkles size={13} />
-                <span>
-                  {page === 'overview'
-                    ? 'SEU UNIVERSO EM DADOS REAIS'
-                    : page === 'studio'
-                      ? 'MOTOR GRÁFICO 60 FPS · LINHAS & BARRAS'
-                      : page === 'charts'
-                        ? 'PADRÃO ZEROCHARTS · SEXTA A QUINTA'
-                        : page === 'extras'
-                          ? 'PREMIAÇÕES, PERFIL MUSICAL & RECURSOS'
-                        : page === 'library'
-                          ? 'CATÁLOGO & CERTIFICAÇÕES PESSOAIS'
-                          : 'CONTROLE TOTAL & PRIVACIDADE LOCAL'}
-                </span>
+          {compact ? (
+            page !== 'overview' && (
+              <header className="compact-page-header">
+                <div className="compact-page-copy">
+                  <h1 ref={headingRef} tabIndex={-1}>{pageTitle}</h1>
+                  <small>@{settings.user} · {cached.length}/{weeks.length} semanas</small>
+                </div>
+                <div className="compact-page-actions">
+                  {page !== 'settings' && page !== 'extras' && (
+                    <>
+                      <button
+                        type="button"
+                        className={`button small primary ${progress ? 'is-loading' : ''}`}
+                        disabled={!!progress || !online}
+                        onClick={() => data.sync(lastfmLoaded < weeks.length ? 'all' : 'recent')}
+                      >
+                        {progress ? <MusicLoader size="sm" tone="ink" /> : <History size={15} />}
+                        <span>{progress ? 'Sincronizando…' : 'Sincronizar'}</span>
+                      </button>
+                      <button type="button" className="button small" onClick={() => setHistoryOpen(true)}>
+                        <CalendarDays size={15} />
+                        <span>Datas</span>
+                      </button>
+                    </>
+                  )}
+                  <button type="button" className="button small ghost" onClick={() => setCustomizerOpen(true)}>
+                    <SlidersHorizontal size={14} />
+                    <span>Compacto</span>
+                  </button>
+                </div>
+              </header>
+            )
+          ) : (
+            <section className={`hero-banner ${pageArtwork ? 'has-ambient' : ''}`}>
+              {pageArtwork && (
+                <AmbientBackdrop src={pageArtwork} active={!!player?.playing} className="hero-ambient" />
+              )}
+              <div className="hero-rings" aria-hidden="true">
+                <span />
+                <span />
+                <span />
               </div>
-              <h1 ref={headingRef} tabIndex={-1}>
-                {page === 'overview'
-                  ? 'Sua música em escala cinematográfica.'
-                  : page === 'studio'
-                    ? 'Dê movimento à sua história.'
-                    : page === 'charts'
-                      ? 'Rankings semanais auditáveis.'
-                      : page === 'extras'
-                        ? 'Extras para celebrar sua música.'
-                      : page === 'library'
-                        ? 'Seu acervo e certificações.'
-                        : 'Calibre seu estúdio.'}
-              </h1>
-              <p>
-                {page === 'overview'
-                  ? `Perfil @${settings.user} · Contagem cravada de sexta 00:00 a quinta 23:59 (${settings.timezone}).`
-                  : page === 'studio'
-                    ? 'Curvas Bézier estilo Billboard ou Corrida de Barras estilo YouTube, com exportação nativa em vídeo.'
-                    : page === 'charts'
-                      ? 'Explore picos, variações, estreias, reentradas e gere cards prontos para compartilhar.'
-                      : page === 'extras'
-                        ? 'Premiação com as categorias do Grammy, júri automático, seu perfil e signo musical, comparação, recordes e atalhos. Cada cartão explica o que é e como usar.'
-                      : page === 'library'
-                        ? 'Ouça prévias de 30s, filtre favoritos e acompanhe discos de Ouro, Platina e Diamante.'
-                        : 'Configure início de contagem, plataformas (Last.fm, Spotify, YouTube Music), aliases e backups.'}
-              </p>
-            </div>
-            {page !== 'settings' && page !== 'extras' && (
-              <div className="hero-cta-group">
-                <button
-                  type="button"
-                  className={`button primary sync-cta ${progress ? 'is-loading' : ''}`}
-                  disabled={!!progress || !online}
-                  onClick={() => data.sync(lastfmLoaded < weeks.length ? 'all' : 'recent')}
-                >
-                  {progress ? <MusicLoader size="sm" tone="ink" /> : <History size={17} />}
-                  <span>{progress ? 'Sincronizando…' : lastfmLoaded < weeks.length ? cached.length ? 'Continuar histórico' : 'Conectar Last.fm e baixar histórico' : 'Atualizar Last.fm'}</span>
-                </button>
-                <button
-                  type="button"
-                  className="button glass-btn"
-                  onClick={() => setPlatformsModal(true)}
-                >
-                  <Link2 size={16} />
-                  <span>Spotify & YT Music</span>
-                </button>
-                {known && !!selected?.entries.length && page !== 'studio' && (
+              <div className="hero-copy">
+                <div className="eyebrow">
+                  <Sparkles size={13} />
+                  <span>
+                    {page === 'overview'
+                      ? 'SEU UNIVERSO EM DADOS REAIS'
+                      : page === 'recap'
+                        ? 'STORIES, ERAS & HALL DA FAMA'
+                        : page === 'studio'
+                          ? 'MOTOR GRÁFICO 60 FPS · LINHAS & BARRAS'
+                          : page === 'charts'
+                            ? 'PADRÃO ZEROCHARTS · SEXTA A QUINTA'
+                            : page === 'extras'
+                              ? 'PREMIAÇÕES, PERFIL MUSICAL & RECURSOS'
+                              : page === 'library'
+                                ? 'CATÁLOGO & CERTIFICAÇÕES PESSOAIS'
+                                : 'CONTROLE TOTAL & PRIVACIDADE LOCAL'}
+                  </span>
+                </div>
+                <h1 ref={headingRef} tabIndex={-1}>{pageTitle}</h1>
+                <p>
+                  {page === 'overview'
+                    ? `Perfil @${settings.user} · Contagem cravada de sexta 00:00 a quinta 23:59 (${settings.timezone}).`
+                    : page === 'recap'
+                      ? 'Retrospectivas interativas por ano, trimestre, mês ou todo o histórico, mais o Hall da Fama com lendas, discos e marcos reais.'
+                      : page === 'studio'
+                        ? 'Curvas Bézier estilo Billboard ou Corrida de Barras estilo YouTube, com exportação nativa em vídeo.'
+                        : page === 'charts'
+                          ? 'Explore picos, variações, estreias, reentradas e gere cards prontos para compartilhar.'
+                          : page === 'extras'
+                            ? 'Premiação com as categorias do Grammy, júri automático, perfil musical, comparação, recordes e atalhos fixáveis no Modo Compacto.'
+                            : page === 'library'
+                              ? 'Ouça prévias de 30s, filtre favoritos e acompanhe discos de Ouro, Platina e Diamante.'
+                              : 'Configure início de contagem, plataformas (Last.fm, Spotify, YouTube Music), aliases e backups.'}
+                </p>
+              </div>
+              {page !== 'settings' && page !== 'extras' && (
+                <div className="hero-cta-group">
                   <button
                     type="button"
-                    className={`button glass-btn ${exportingCard ? 'is-loading' : ''}`}
-                    disabled={exportingCard}
-                    onClick={() => void saveWeeklyCard()}
+                    className={`button primary sync-cta ${progress ? 'is-loading' : ''}`}
+                    disabled={!!progress || !online}
+                    onClick={() => data.sync(lastfmLoaded < weeks.length ? 'all' : 'recent')}
                   >
-                    {exportingCard ? <MusicLoader size="sm" /> : <ImageDown size={17} />}
-                    <span>{exportingCard ? 'Gerando card…' : 'Card Top 10'}</span>
+                    {progress ? <MusicLoader size="sm" tone="ink" /> : <History size={17} />}
+                    <span>{progress ? 'Sincronizando…' : lastfmLoaded < weeks.length ? cached.length ? 'Continuar histórico' : 'Conectar Last.fm e baixar histórico' : 'Atualizar Last.fm'}</span>
                   </button>
-                )}
-              </div>
-            )}
-          </section>
+                  <button
+                    type="button"
+                    className="button glass-btn"
+                    onClick={() => setPlatformsModal(true)}
+                  >
+                    <Link2 size={16} />
+                    <span>Spotify & YT Music</span>
+                  </button>
+                  {known && !!selected?.entries.length && page !== 'studio' && page !== 'recap' && (
+                    <button
+                      type="button"
+                      className={`button glass-btn ${exportingCard ? 'is-loading' : ''}`}
+                      disabled={exportingCard}
+                      onClick={() => void saveWeeklyCard()}
+                    >
+                      {exportingCard ? <MusicLoader size="sm" /> : <ImageDown size={17} />}
+                      <span>{exportingCard ? 'Gerando card…' : 'Card Top 10'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
 
-          {page === 'extras' ? <Suspense fallback={<Loading />}><Extras onOpen={openExtra} /></Suspense> : page === 'settings' ? (
+          {page === 'extras' ? (
+            <Suspense fallback={<Loading />}>
+              <Extras
+                onOpen={openExtra}
+                pinnedShortcuts={workspacePrefs.shortcuts}
+                onTogglePin={toggleShortcutPin}
+              />
+            </Suspense>
+          ) : page === 'recap' ? (
+            <>
+              <SourceFilterBar
+                value={sourceFilter}
+                counts={sourceCounts}
+                computing={computing}
+                onChange={setSourceFilter}
+                onOpenConnect={() => setPlatformsModal(true)}
+              />
+              <Suspense fallback={<Loading />}>
+                <RecapHub
+                  cached={cached}
+                  settings={settings}
+                  source={sourceFilter}
+                  owner={profile?.realname || profile?.name || settings.user}
+                  dark={dark}
+                  reduced={reduced}
+                  initialMode={recapMode}
+                  autoOpenStories={recapAutoStories}
+                  onConsumeAutoStories={() => setRecapAutoStories(false)}
+                  playingId={player?.playing ? player.item.id : undefined}
+                  loadingAudioId={player?.loading ? player.item.id : undefined}
+                  onPreview={item => void playPreview(item)}
+                  onDetail={setDetail}
+                  onOpenCatalog={() => openResource('catalog')}
+                  onSync={() => void data.sync(lastfmLoaded < weeks.length ? 'all' : 'recent')}
+                />
+              </Suspense>
+            </>
+          ) : page === 'settings' ? (
             <SettingsPage
               settings={settings}
               profile={profile}
@@ -865,6 +1094,9 @@ function App() {
               onInstall={install}
               charts={charts}
               onWelcome={() => setShowWelcome(true)}
+              compactMode={compact}
+              onToggleCompact={toggleCompactMode}
+              onOpenCustomizer={() => setCustomizerOpen(true)}
             />
           ) : (
             <>
@@ -943,7 +1175,7 @@ function App() {
                 onOpenConnect={() => setPlatformsModal(true)}
               />
 
-              {page !== 'library' && (
+              {page !== 'library' && !(compact && (page === 'overview' || page === 'charts')) && (
                 <section className="history-entry" aria-label="Acessar todo o histórico">
                   <div><strong>{page==='studio'?'Datas do vídeo':'Seu histórico completo'}</strong><small>{page==='studio'?'Escolha um ano, mês, semana ou intervalo livre para animar.':`${lastfmLoaded} de ${weeks.length} semanas Last.fm salvas · ${years.at(-1)}–${years[0]}`}</small></div>
                   <button type="button" className="button" onClick={() => setHistoryOpen(true)}><CalendarDays size={16}/><span>{page==='studio'?'Filtrar período do vídeo':'Explorar dias, meses e anos'}</span></button>
@@ -951,7 +1183,7 @@ function App() {
                 </section>
               )}
 
-              {page !== 'library' && (
+              {page !== 'library' && !(compact && page === 'overview') && (
                 <div className="year-strip" role="group" aria-label="Filtrar por ano">
                   <button
                     type="button"
@@ -981,9 +1213,46 @@ function App() {
                 </div>
               )}
 
-              {year !== 'all' && page !== 'library' && <div className="history-summary" aria-live="polite"><strong>{year} · {yearSummary.loaded}/{yearSummary.total} semanas baixadas</strong><p>{computing ? 'Atualizando os charts deste ano…' : yearSummary.state==='missing' ? 'Este ano ainda não foi baixado. Isso não significa que não houve músicas ouvidas.' : yearSummary.state==='empty' ? `Nenhuma reprodução encontrada em ${year} para a fonte selecionada, nas semanas até hoje.` : yearSummary.missing ? `Faltam ${yearSummary.missing} semanas para consultar o ano completo.` : `${number(yearSummary.plays)} reproduções no ano, nas semanas disponíveis até hoje.`}</p>{yearSummary.missing > 0 && <button type="button" className="button" disabled={!!progress || !online} onClick={() => void data.sync(Number(year))}>{progress ? <MusicLoader size="sm"/> : <Download size={16}/>}<span>{progress ? 'Baixando…' : `Baixar ${year} completo`}</span></button>}</div>}
+              {year !== 'all' && page !== 'library' && !(compact && page === 'overview') && <div className="history-summary" aria-live="polite"><strong>{year} · {yearSummary.loaded}/{yearSummary.total} semanas baixadas</strong><p>{computing ? 'Atualizando os charts deste ano…' : yearSummary.state==='missing' ? 'Este ano ainda não foi baixado. Isso não significa que não houve músicas ouvidas.' : yearSummary.state==='empty' ? `Nenhuma reprodução encontrada em ${year} para a fonte selecionada, nas semanas até hoje.` : yearSummary.missing ? `Faltam ${yearSummary.missing} semanas para consultar o ano completo.` : `${number(yearSummary.plays)} reproduções no ano, nas semanas disponíveis até hoje.`}</p>{yearSummary.missing > 0 && <button type="button" className="button" disabled={!!progress || !online} onClick={() => void data.sync(Number(year))}>{progress ? <MusicLoader size="sm"/> : <Download size={16}/>}<span>{progress ? 'Baixando…' : `Baixar ${year} completo`}</span></button>}</div>}
 
-              {page === 'overview' && (
+              {page === 'overview' && compact && (
+                <Suspense fallback={<Loading />}>
+                  <CompactDashboard
+                    prefs={workspacePrefs}
+                    username={profile?.realname || profile?.name || settings.user}
+                    kind={kind}
+                    selected={selected}
+                    known={known}
+                    leader={leader}
+                    entries={entries}
+                    recent={recent}
+                    chartItems={chartItems}
+                    pulseWeeks={pulseWeeks}
+                    maxPulsePlays={maxPulsePlays}
+                    artistCounts={artistCounts}
+                    newEntries={newEntries}
+                    cachedCount={cached.length}
+                    totalWeeks={weeks.length}
+                    totalScrobbles={totalScrobbles}
+                    latestYear={years[0]}
+                    player={player}
+                    favorites={favorites}
+                    dark={dark}
+                    reduced={reduced}
+                    onSelectWeek={setWeekId}
+                    onDetail={setDetail}
+                    onPreview={item => void playPreview(item)}
+                    onFavorite={favorite}
+                    onOpenResource={openResource}
+                    onSendToStudio={sendToStudio}
+                    onOpenMenu={() => setMenuOpen(true)}
+                    onOpenCustomizer={() => setCustomizerOpen(true)}
+                    onExitCompact={() => toggleCompactMode(false)}
+                  />
+                </Suspense>
+              )}
+
+              {page === 'overview' && !compact && (
                 <>
                   <div className="stat-grid">
                     <Stat
@@ -1569,19 +1838,52 @@ function App() {
       <MiniPlayer state={player} onToggle={togglePreview} onClose={closePreview} />
 
       <nav className="mobile-nav" aria-label="Navegação móvel">
-        {nav.filter(n => n.id !== 'settings').map(({ id, shortLabel, icon: Icon }) => (
-          <button
-            type="button"
-            key={id}
-            className={page === id ? 'active' : ''}
-            onClick={() => navigate(id)}
-            aria-current={page === id ? 'page' : undefined}
-          >
-            <Icon size={22} active={page === id} />
-            <span>{shortLabel}</span>
-          </button>
-        ))}
+        {nav
+          .filter(n => n.id === 'overview' || n.id === 'charts' || n.id === 'recap' || n.id === 'studio')
+          .map(({ id, shortLabel, icon: Icon }) => (
+            <button
+              type="button"
+              key={id}
+              className={page === id && !menuOpen ? 'active' : ''}
+              onClick={() => navigate(id)}
+              aria-current={page === id ? 'page' : undefined}
+            >
+              <Icon size={22} active={page === id && !menuOpen} />
+              <span>{shortLabel}</span>
+            </button>
+          ))}
+        <button
+          type="button"
+          className={menuOpen || page === 'library' || page === 'extras' || page === 'settings' ? 'active' : ''}
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen(true)}
+        >
+          <NavMenu size={22} active={menuOpen || page === 'library' || page === 'extras' || page === 'settings'} />
+          <span>Menu</span>
+        </button>
       </nav>
+
+      {menuOpen && (
+        <ResourceMenuModal
+          currentPage={page}
+          pages={nav}
+          prefs={workspacePrefs}
+          onNavigatePage={p => navigate(p as Page)}
+          onOpenResource={openResource}
+          onToggleCompact={next => toggleCompactMode(next)}
+          onToggleShortcut={toggleShortcutPin}
+          onOpenCustomizer={() => setCustomizerOpen(true)}
+          onClose={() => setMenuOpen(false)}
+        />
+      )}
+
+      {customizerOpen && (
+        <CompactCustomizerModal
+          prefs={workspacePrefs}
+          onChange={setWorkspacePrefs}
+          onClose={() => setCustomizerOpen(false)}
+        />
+      )}
 
       {detail && (
         <Detail
@@ -2190,8 +2492,14 @@ function SettingsPage({
   onInstall,
   charts,
   onWelcome,
+  compactMode,
+  onToggleCompact,
+  onOpenCustomizer,
 }: {
   onWelcome: () => void;
+  compactMode: boolean;
+  onToggleCompact: (next: boolean) => void;
+  onOpenCustomizer: () => void;
   settings: Settings;
   profile: Profile | null;
   setSettings: (s: Settings) => void;
@@ -2675,6 +2983,22 @@ function SettingsPage({
                 onChange={e => setSettings({ ...settings, reducedMotion: e.target.checked })}
               />
             </label>
+            <label className="switch-row">
+              <span>
+                Modo Compacto (Foco)
+                <small>Oculta banners extensos e exibe apenas os blocos e atalhos que você escolher no início.</small>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={compactMode}
+                onChange={e => onToggleCompact(e.target.checked)}
+              />
+            </label>
+            <button type="button" className="button full" onClick={onOpenCustomizer}>
+              <SlidersHorizontal size={16} />
+              <span>Personalizar recursos do Modo Compacto</span>
+            </button>
             <label>Duração nos charts e prêmios<select aria-label="Formato global de duração" value={settings.durationMode ?? 'weeks'} onChange={e => setSettings({ ...settings, durationMode: e.target.value as Settings['durationMode'] })}><option value="weeks">Sempre em semanas · original</option><option value="equivalent">Equivalente · dias, semanas, meses ou anos</option></select><small>Conversão apenas visual; 7 dias = 1 semana, a partir de 28 dias em meses aproximados e de 365 em anos. Não altera o ranking.</small></label>
             <button type="button" className="button full" onClick={onInstall}>
               <Smartphone size={17} />

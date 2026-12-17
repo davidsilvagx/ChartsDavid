@@ -389,6 +389,13 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     if (leaving.current) return;
     if (running.current)
       throw new Error("Aguarde a sincronização terminar antes de sair.");
+    if (dirty.current && navigator.onLine && !conflictRef.current && sessionRef.current?.user) {
+      try {
+        await sync(undefined, true);
+      } catch {
+        /* Local preferences remain stored per account on this device. */
+      }
+    }
     leaving.current = true;
     setSigningOut(true);
     try {

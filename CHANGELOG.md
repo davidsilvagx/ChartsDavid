@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.2.0 · beta · 2026-12-17
+
+- Adiciona sistema completo de Recap (Stories, eras, pôsteres e relatórios), Hall da Fama, Menu 'Onde fica cada coisa' e Modo Compacto personalizável.
+
 ## 0.1.4 · beta · 2026-12-14
 
 - Corrige travamentos no carregamento do login, timeout do Supabase e recuperação após limpeza de dados

@@ -11,7 +11,7 @@ import type { ClipBank } from './leaderAudio';
  * preferências de notificação/comparação, revisões manuais de metadados e o mapa de trechos de áudio.
  * Histórico incluído no arquivo; na nuvem vira arquivo comprimido cifrado em partes.
  */
-const LOCAL_KEYS = ['lastchart-studio:settings:v1', 'lastchart-studio:studio', 'lastchart-studio:favorites', 'lastchart-studio:source-filter:v1', 'lastchart-studio:view-mode', 'lastchart-studio:quick-access', 'lastchart-studio:custom-user:v1'];
+const LOCAL_KEYS = ['lastchart-studio:settings:v1', 'lastchart-studio:studio', 'lastchart-studio:favorites', 'lastchart-studio:source-filter:v1', 'lastchart-studio:view-mode', 'lastchart-studio:quick-access', 'lastchart-studio:workspace-prefs:v1', 'lastchart-studio:custom-user:v1'];
 const LOCAL_PREFIXES = ['spotlight-name:v1:', 'saved-eras:v1:', 'lastchart-awards:v1:', 'lastchart-notify:v1:', 'lastchart-compare:v1:', 'lastchart-achievements:v2:'];
 const META_PREFIXES = ['meta-review:v1:', 'meta:v1:', 'artist-photo:v1:'];
 const SECRET_FIELDS = ['apiKey'];

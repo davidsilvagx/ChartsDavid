@@ -7,7 +7,7 @@ export function hasLoginIntent(email:string,storage:Storage=localStorage){
 }
 export function workspaceOwner(storage?:Storage){try{return (storage??localStorage).getItem(OWNER_KEY)||'guest';}catch{return 'guest';}}
 export const isWorkspaceKey = (key: string) =>
-  /^(lastchart-studio:(settings:v1|studio|favorites|source-filter:v1|view-mode|quick-access|custom-user:v1)|lastchart-sync:v1)$/.test(
+  /^(lastchart-studio:(settings:v1|studio|favorites|source-filter:v1|view-mode|quick-access|workspace-prefs:v1|custom-user:v1)|lastchart-sync:v1)$/.test(
     key,
   ) ||
   [
