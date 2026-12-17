@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.5.0 · beta · 2026-12-17
+
+- Adiciona atualização instantânea à prova de cache (web e PWA) com tela animada 'Atualizando o LastChart…', limpeza de cache e manifesto /version.json.
+
 ## 0.4.0 · beta · 2026-12-17
 
 - Adiciona Marco Congelado de Retorno (capa, posição e nome fixados no ponto do RE) e controles rápidos de linha OUT/RE direto na tela do Estúdio.

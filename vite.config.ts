@@ -1,7 +1,7 @@
 import { requireAccount } from './server/auth.mjs';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
-import { readdirSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { lastfmProxy } from './netlify/functions/lastfm.mjs';
 import { itunesProxy } from './netlify/functions/itunes.mjs';
 import { handleSync, memoryStore, storeFromEnv } from './server/sync.mjs';
@@ -37,7 +37,12 @@ function mountApi(middlewares: Connect.Server, env: Record<string, string>) {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
+  const release = JSON.parse(readFileSync('app-version.json', 'utf8')) as { version: string; channel: string };
+  const buildId = mode === 'production' ? `${release.version}-${Date.now()}` : `${release.version}-dev`;
   return {
+    define: {
+      __APP_BUILD_ID__: JSON.stringify(buildId),
+    },
     plugins: [react(), {
       name: 'lastchart-local-api',
       // Mesmas rotas /api no servidor de desenvolvimento e no preview do build (testes do PWA com Service Worker).
@@ -48,16 +53,25 @@ export default defineConfig(({ mode }) => {
       closeBundle() {
         const assets = readdirSync('dist/assets').map(name => `/assets/${name}`);
         const files = ['/index.html', '/favicon.svg', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-512.png', '/icons/apple-touch-icon.png', ...assets];
-        const version = `lastchart-${Date.now()}`;
+        const version = `lastchart-${buildId}`;
+        writeFileSync('dist/version.json', JSON.stringify({
+          version: release.version,
+          channel: release.channel,
+          buildId,
+          builtAt: new Date().toISOString(),
+        }, null, 2) + '\n');
         writeFileSync('dist/sw.js', `const CACHE=${JSON.stringify(version)};const FILES=${JSON.stringify(files)};
-self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting())));
-self.addEventListener('message',event=>{if(event.data==='SKIP_WAITING')self.skipWaiting();});
+self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>Promise.all(FILES.map(path=>fetch(new Request(path,{cache:'reload'})).then(res=>res.ok?cache.put(path,res):undefined).catch(()=>undefined)))).then(()=>self.skipWaiting())));
+self.addEventListener('message',event=>{
+  if(event.data==='SKIP_WAITING'){self.skipWaiting();return;}
+  if(event.data==='CLEAR_CACHES'){event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('lastchart-')).map(key=>caches.delete(key)))));}
+});
 self.addEventListener('push',event=>{let d={};try{d=event.data?event.data.json():{}}catch{d={title:'LastChart',body:event.data?event.data.text():''}}event.waitUntil(self.registration.showNotification(d.title||'LastChart',{body:d.body||'',tag:d.tag||'lastchart',icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',data:{url:d.url||'/'},lang:'pt-BR'}));});
 self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(list=>list[0]?list[0].focus():self.clients.openWindow('/')));});
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('lastchart-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',event=>{
   const url=new URL(event.request.url);
-  if(event.request.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/api/')||url.pathname.startsWith('/.netlify/'))return;
+  if(event.request.method!=='GET'||url.origin!==self.location.origin||url.pathname.startsWith('/api/')||url.pathname.startsWith('/.netlify/')||url.pathname==='/version.json')return;
   if(event.request.mode==='navigate'){
     event.respondWith(fetch(event.request,{cache:'no-store'}).then(res=>{
       if(res.ok){
