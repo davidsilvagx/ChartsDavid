@@ -289,7 +289,7 @@ export function Extras({
           <Search size={16} />
           <input
             aria-label="Filtrar recursos extras"
-            placeholder="Filtrar recursos… ex: Recap, Grammy, perfil, trilha"
+            placeholder="Filtrar recursos… ex: Grammy, perfil"
             value={query}
             onChange={e => setQuery(e.target.value)}
           />

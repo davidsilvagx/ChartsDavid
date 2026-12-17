@@ -16,6 +16,7 @@ import {
   syncConnectedSpotify,
   type ConnectedPlatformAccount,
 } from '../lib/platforms';
+import { ScrollStrip } from './ScrollStrip';
 import { Modal, MusicLoader, number } from './UI';
 import { formatDateBR, formatDateTimeBR } from '../lib/calendar';
 
@@ -92,7 +93,7 @@ export function SourceFilterBar({
 
   return (
     <div className="source-filter-bar" role="region" aria-label="Filtro por plataforma de música">
-      <div className="source-pills" role="group" aria-label="Filtrar fonte dos charts">
+      <ScrollStrip className="source-pills-wrap" trackClassName="source-pills" role="group" ariaLabel="Filtrar fonte dos charts">
         {options.map(opt => {
           const active = value === opt.id;
           const c = counts[opt.id];
@@ -110,7 +111,7 @@ export function SourceFilterBar({
             </button>
           );
         })}
-      </div>
+      </ScrollStrip>
 
       <div className="source-bar-right">
         {computing && (
@@ -630,7 +631,7 @@ export function PlatformsModal({
     >
       <div className="modal-source-preview">
         <span className="eyebrow">FILTRO ATIVO NOS CHARTS</span>
-        <div className="source-pills modal-pills" role="group" aria-label="Escolher filtro de plataforma">
+        <ScrollStrip className="source-pills-wrap" trackClassName="source-pills modal-pills" role="group" ariaLabel="Escolher filtro de plataforma">
           {(
             [
               { id: 'all', label: 'Todas combinadas' },
@@ -652,7 +653,7 @@ export function PlatformsModal({
               {counts[opt.id] > 0 && <small className="source-count">{number(counts[opt.id])}</small>}
             </button>
           ))}
-        </div>
+        </ScrollStrip>
         <p className="muted small-text">
           No modo combinado, músicas ouvidas simultaneamente no Spotify/YT Music e enviadas ao Last.fm (±3 min) são deduplicadas automaticamente para nunca dobrar contagens.
         </p>

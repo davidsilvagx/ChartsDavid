@@ -26,8 +26,10 @@ import {
   Heart,
   History,
   ImageDown,
+  LayoutGrid,
   Library,
   List,
+  Maximize2,
   Minimize2,
   Radio,
   Link2,
@@ -108,6 +110,8 @@ import { NavCharts, NavExtras, NavHome, NavLibrary, NavMenu, NavRecap, NavSettin
 import type { ExtrasTarget } from './components/Extras';
 import type { RecapViewMode } from './components/RecapHub';
 import { CompactCustomizerModal, ResourceMenuModal } from './components/ResourceMenu';
+import { CompactDashboard } from './components/CompactDashboard';
+import { ScrollStrip } from './components/ScrollStrip';
 import { readWorkspacePrefs, saveWorkspacePrefs, type ResourceId, type WorkspacePrefs } from './lib/workspacePrefs';
 import { shareInvite } from './lib/invite';
 import type { SpotlightTab } from './components/Spotlight';
@@ -151,7 +155,6 @@ const AccountPanel = lazy(() => import('./components/AccountPanel').then(m => ({
 const DeviceSync = lazy(() => import('./components/DeviceSync').then(m => ({ default: m.DeviceSync })));
 const AnnualRecords = lazy(() => import('./components/AnnualRecords').then(m => ({ default: m.AnnualRecords })));
 const RecapHub = lazy(() => import('./components/RecapHub').then(m => ({ default: m.RecapHub })));
-const CompactDashboard = lazy(() => import('./components/CompactDashboard').then(m => ({ default: m.CompactDashboard })));
 const Loading = () => <div className="spotlight-loading" role="status"><MusicLoader size="md" /><span>Carregando…</span></div>;
 
 const kindLabels: Record<Kind, string> = { tracks: 'Músicas', albums: 'Álbuns', artists: 'Artistas' };
@@ -286,7 +289,30 @@ function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   const toggleCompactMode = (next?: boolean) => {
-    setWorkspacePrefs(p => ({ ...p, compactMode: typeof next === 'boolean' ? next : !p.compactMode }));
+    const enable = typeof next === 'boolean' ? next : !workspacePrefs.compactMode;
+    setWorkspacePrefs(p => ({ ...p, compactMode: enable }));
+    setMenuOpen(false);
+    setCustomizerOpen(false);
+    if (enable) {
+      if (page !== 'overview') {
+        setPage('overview');
+        setQuery('');
+        setLibraryLimit(60);
+      }
+      window.scrollTo({ top: 0, behavior: reduced ? 'instant' : 'smooth' });
+      data.setNotice('Modo Compacto ativado! Adicione ou remova blocos a qualquer momento.');
+    } else {
+      data.setNotice('Modo Completo restaurado.');
+    }
+  };
+  const updateWorkspacePrefs = (next: WorkspacePrefs) => {
+    const turnedOn = next.compactMode && !workspacePrefs.compactMode;
+    setWorkspacePrefs(next);
+    if (turnedOn && page !== 'overview') {
+      setPage('overview');
+      setQuery('');
+      setLibraryLimit(60);
+    }
   };
   const toggleShortcutPin = (id: ResourceId) => {
     setWorkspacePrefs(p => ({
@@ -627,8 +653,13 @@ function App() {
       setLibraryLimit(60);
     };
     const doc = document as Document & { startViewTransition?: (cb: () => void) => { finished: Promise<void> } };
-    if (!reduced && typeof doc.startViewTransition === 'function') {
-      const vt = doc.startViewTransition(() => {
+    const useViewTransition =
+      !reduced &&
+      !computing &&
+      typeof doc.startViewTransition === 'function' &&
+      (typeof window === 'undefined' || window.innerWidth > 960);
+    if (useViewTransition) {
+      const vt = doc.startViewTransition!(() => {
         flushSync(apply);
       });
       vt.finished.finally(() => {
@@ -637,7 +668,7 @@ function App() {
       });
     } else {
       apply();
-      window.scrollTo({ top: 0, behavior: reduced ? 'instant' : 'smooth' });
+      window.scrollTo({ top: 0, behavior: 'instant' });
       requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
     }
   };
@@ -923,10 +954,19 @@ function App() {
             page !== 'overview' && (
               <header className="compact-page-header">
                 <div className="compact-page-copy">
+                  <div className="compact-live-badge">
+                    <span className="compact-live-dot" aria-hidden="true" />
+                    <Minimize2 size={11} />
+                    <span>MODO COMPACTO ATIVO</span>
+                  </div>
                   <h1 ref={headingRef} tabIndex={-1}>{pageTitle}</h1>
                   <small>@{settings.user} · {cached.length}/{weeks.length} semanas</small>
                 </div>
                 <div className="compact-page-actions">
+                  <button type="button" className="button small" onClick={() => navigate('overview')}>
+                    <LayoutGrid size={14} />
+                    <span>Meu painel</span>
+                  </button>
                   {page !== 'settings' && page !== 'extras' && (
                     <>
                       <button
@@ -944,9 +984,17 @@ function App() {
                       </button>
                     </>
                   )}
-                  <button type="button" className="button small ghost" onClick={() => setCustomizerOpen(true)}>
+                  <button type="button" className="button small" onClick={() => setCustomizerOpen(true)}>
                     <SlidersHorizontal size={14} />
-                    <span>Compacto</span>
+                    <span>Editar itens</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="button small compact-exit-btn"
+                    onClick={() => toggleCompactMode(false)}
+                  >
+                    <Maximize2 size={14} />
+                    <span>Sair do Compacto</span>
                   </button>
                 </div>
               </header>
@@ -1184,7 +1232,7 @@ function App() {
               )}
 
               {page !== 'library' && !(compact && page === 'overview') && (
-                <div className="year-strip" role="group" aria-label="Filtrar por ano">
+                <ScrollStrip className="year-strip-wrap" trackClassName="year-strip" role="group" ariaLabel="Filtrar por ano">
                   <button
                     type="button"
                     className={`year-pill ${year === 'all' ? 'active' : ''}`}
@@ -1210,46 +1258,44 @@ function App() {
                       {y}
                     </button>
                   ))}
-                </div>
+                </ScrollStrip>
               )}
 
               {year !== 'all' && page !== 'library' && !(compact && page === 'overview') && <div className="history-summary" aria-live="polite"><strong>{year} · {yearSummary.loaded}/{yearSummary.total} semanas baixadas</strong><p>{computing ? 'Atualizando os charts deste ano…' : yearSummary.state==='missing' ? 'Este ano ainda não foi baixado. Isso não significa que não houve músicas ouvidas.' : yearSummary.state==='empty' ? `Nenhuma reprodução encontrada em ${year} para a fonte selecionada, nas semanas até hoje.` : yearSummary.missing ? `Faltam ${yearSummary.missing} semanas para consultar o ano completo.` : `${number(yearSummary.plays)} reproduções no ano, nas semanas disponíveis até hoje.`}</p>{yearSummary.missing > 0 && <button type="button" className="button" disabled={!!progress || !online} onClick={() => void data.sync(Number(year))}>{progress ? <MusicLoader size="sm"/> : <Download size={16}/>}<span>{progress ? 'Baixando…' : `Baixar ${year} completo`}</span></button>}</div>}
 
               {page === 'overview' && compact && (
-                <Suspense fallback={<Loading />}>
-                  <CompactDashboard
-                    prefs={workspacePrefs}
-                    username={profile?.realname || profile?.name || settings.user}
-                    kind={kind}
-                    selected={selected}
-                    known={known}
-                    leader={leader}
-                    entries={entries}
-                    recent={recent}
-                    chartItems={chartItems}
-                    pulseWeeks={pulseWeeks}
-                    maxPulsePlays={maxPulsePlays}
-                    artistCounts={artistCounts}
-                    newEntries={newEntries}
-                    cachedCount={cached.length}
-                    totalWeeks={weeks.length}
-                    totalScrobbles={totalScrobbles}
-                    latestYear={years[0]}
-                    player={player}
-                    favorites={favorites}
-                    dark={dark}
-                    reduced={reduced}
-                    onSelectWeek={setWeekId}
-                    onDetail={setDetail}
-                    onPreview={item => void playPreview(item)}
-                    onFavorite={favorite}
-                    onOpenResource={openResource}
-                    onSendToStudio={sendToStudio}
-                    onOpenMenu={() => setMenuOpen(true)}
-                    onOpenCustomizer={() => setCustomizerOpen(true)}
-                    onExitCompact={() => toggleCompactMode(false)}
-                  />
-                </Suspense>
+                <CompactDashboard
+                  prefs={workspacePrefs}
+                  username={profile?.realname || profile?.name || settings.user}
+                  kind={kind}
+                  selected={selected}
+                  known={known}
+                  leader={leader}
+                  entries={entries}
+                  recent={recent}
+                  chartItems={chartItems}
+                  pulseWeeks={pulseWeeks}
+                  maxPulsePlays={maxPulsePlays}
+                  artistCounts={artistCounts}
+                  newEntries={newEntries}
+                  cachedCount={cached.length}
+                  totalWeeks={weeks.length}
+                  totalScrobbles={totalScrobbles}
+                  latestYear={years[0]}
+                  player={player}
+                  favorites={favorites}
+                  dark={dark}
+                  reduced={reduced}
+                  onChangePrefs={updateWorkspacePrefs}
+                  onSelectWeek={setWeekId}
+                  onDetail={setDetail}
+                  onPreview={item => void playPreview(item)}
+                  onFavorite={favorite}
+                  onOpenResource={openResource}
+                  onSendToStudio={sendToStudio}
+                  onOpenMenu={() => setMenuOpen(true)}
+                  onExitCompact={() => toggleCompactMode(false)}
+                />
               )}
 
               {page === 'overview' && !compact && (
@@ -1412,7 +1458,13 @@ function App() {
                         </div>
                         <span className="muted small-text">Toque em uma barra para abrir a semana</span>
                       </div>
-                      <div className="pulse-bars" role="list" aria-label="Atividade nas últimas semanas">
+                      <ScrollStrip
+                        className="pulse-bars-wrap"
+                        trackClassName="pulse-bars"
+                        role="list"
+                        ariaLabel="Atividade nas últimas semanas"
+                        initialAlign="end"
+                      >
                         {pulseWeeks.map(w => {
                           const pct = w.status === 'loaded' ? Math.max(8, Math.round((w.plays / maxPulsePlays) * 100)) : 6;
                           const isSel = w.id === selected?.id;
@@ -1422,7 +1474,7 @@ function App() {
                               key={w.id}
                               className={`pulse-col ${isSel ? 'active' : ''} ${w.status === 'missing' ? 'missing' : ''}`}
                               onClick={() => setWeekId(w.id)}
-                              title={`Sem. ${w.number} (${w.label}): ${w.status === 'loaded' ? `${w.plays} plays` : 'não baixada'}`}
+                              title={`Sem. ${w.number} (${w.label}): ${w.status === 'loaded' ? `${w.plays} ${w.plays === 1 ? 'play' : 'plays'}` : 'não baixada'}`}
                               aria-label={`Semana ${w.number}, ${w.label}, ${w.status === 'loaded' ? `${w.plays} reproduções` : 'não sincronizada'}`}
                             >
                               <span className="pulse-bar" style={{ height: `${pct}%` }} />
@@ -1430,7 +1482,7 @@ function App() {
                             </button>
                           );
                         })}
-                      </div>
+                      </ScrollStrip>
                     </section>
                   )}
 
@@ -1522,7 +1574,11 @@ function App() {
                       <div className="insight">
                         <TrendingUp size={19} />
                         <div>
-                          <strong>{largestRise ? `Maior subida: +${largestRise.change} posições` : 'Critério de desempate determinístico'}</strong>
+                          <strong>
+                            {largestRise
+                              ? `Maior subida: +${largestRise.change} ${Number(largestRise.change) === 1 ? 'posição' : 'posições'}`
+                              : 'Critério de desempate determinístico'}
+                          </strong>
                           <p>
                             {largestRise
                               ? `${largestRise.name} (${largestRise.artist}) protagonizou a maior escalada desta semana.`
@@ -1560,9 +1616,11 @@ function App() {
                         {chartsTab === 'live' ? `Live · ${kindLabels[kind]}` : chartsTab === 'weekly' ? `${kindLabels[kind]} · Top ${top}` : `Hall de Recordes · ${kindLabels[kind]}`}
                       </h2>
                       <p>
-                        {chartsTab === 'weekly'
-                          ? `Semana ${selected?.number ?? '—'} · ${selected?.label ?? ''}${selected?.partial ? ' · Em andamento' : ''}`
-                          : `Acumulado nas semanas sincronizadas (${year === 'all' ? 'Todo histórico' : year})`}
+                        {chartsTab === 'live'
+                          ? `Semana ${data.liveChart?.number ?? '—'} · ${data.liveChart?.label ?? 'Em andamento'} · Atualização ao vivo`
+                          : chartsTab === 'weekly'
+                            ? `Semana ${selected?.number ?? '—'} · ${selected?.label ?? ''}${selected?.partial ? ' · Em andamento' : ''}`
+                            : `Acumulado nas semanas sincronizadas (${year === 'all' ? 'Todo histórico' : year})`}
                       </p>
                     </div>
 
@@ -1599,7 +1657,7 @@ function App() {
                           <Search size={17} />
                           <input
                             aria-label="Buscar no chart"
-                            placeholder="Filtrar música, álbum ou artista nesta semana…"
+                            placeholder="Filtrar nesta semana…"
                             value={query}
                             onChange={e => setQuery(e.target.value)}
                           />
@@ -1641,6 +1699,7 @@ function App() {
                       {known ? (
                         <Ranking
                           entries={entries}
+                          loading={computing}
                           onDetail={setDetail}
                           onPreview={playPreview}
                           playingId={player?.playing ? player.item.id : undefined}
@@ -1736,7 +1795,7 @@ function App() {
                       <Search size={17} />
                       <input
                         aria-label="Buscar na biblioteca"
-                        placeholder="Busque músicas, álbuns ou artistas…"
+                        placeholder="Buscar no acervo…"
                         value={query}
                         onChange={e => {
                           setQuery(e.target.value);
@@ -1778,7 +1837,10 @@ function App() {
                           </button>
                           <span className="item-artist">{item.artist}</span>
                           <div className="item-footer">
-                            <small>{number(item.plays)} plays</small>
+                            <div className="item-footer-meta">
+                              <small>{number(item.plays)} {item.plays === 1 ? 'play' : 'plays'}</small>
+                              {cert.tier !== 'none' && <span className={`cert-pill list-cert-pill ${cert.tier}`}>{cert.label}</span>}
+                            </div>
                             <button
                               type="button"
                               className={`icon-button fav-mini ${favorites.includes(item.id) ? 'is-favorite' : ''}`}
@@ -1817,16 +1879,18 @@ function App() {
               <AudioLines size={15} />
               <span>Feito com ❤️ por William Santos</span><AppVersion/>
             </span>
-            <span>
-              {computing ? (
-                <>
-                  <MusicLoader size="sm" />
-                  <span>Processando charts em Web Worker…</span>
-                </>
-              ) : (
-                `${cached.length} de ${weeks.length} semanas salvas no aparelho`
-              )}
-              <span className="footer-dot">·</span>
+            <span className="page-footer-status">
+              <span>
+                {computing ? (
+                  <>
+                    <MusicLoader size="sm" />
+                    <span>Processando charts em Web Worker…</span>
+                  </>
+                ) : (
+                  `${cached.length} de ${weeks.length} semanas encerradas`
+                )}
+              </span>
+              <span className="footer-dot" aria-hidden="true">·</span>
               <button type="button" className="text-button" onClick={() => setHelp(true)}>
                 Sobre regras e dados
               </button>
@@ -1880,7 +1944,7 @@ function App() {
       {customizerOpen && (
         <CompactCustomizerModal
           prefs={workspacePrefs}
-          onChange={setWorkspacePrefs}
+          onChange={updateWorkspacePrefs}
           onClose={() => setCustomizerOpen(false)}
         />
       )}
@@ -2057,6 +2121,7 @@ function Ranking({
   favorites,
   onFavorite,
   compact = false,
+  loading = false,
 }: {
   entries: ChartEntry[];
   onDetail: (i: Item) => void;
@@ -2067,9 +2132,15 @@ function Ranking({
   favorites: string[];
   onFavorite: (id: string) => void;
   compact?: boolean;
+  loading?: boolean;
 }) {
   return (
-    <div className={`ranking-container ${compact ? 'compact' : ''}`} role="region" aria-label="Tabela de ranking semanal">
+    <div
+      className={`ranking-container ${compact ? 'compact' : ''} ${loading ? 'is-updating' : ''}`}
+      role="region"
+      aria-label="Tabela de ranking semanal"
+      aria-busy={loading || undefined}
+    >
       <table className="ranking-table">
         <thead>
           <tr>
@@ -2109,8 +2180,8 @@ function Ranking({
                       <strong>{e.name}</strong>
                       <small>{e.artist}</small>
                       <span className="mobile-stats-inline">
-                        <b>{number(e.plays)} plays</b> · Pico #{e.peak} · <Duration weeks={e.weeks}/>
-                        {e.change === 'RE' && e.hiatusWeeks ? ` · voltou após ${e.hiatusWeeks} sem. fora` : ''}
+                        <b className="nowrap">{number(e.plays)} {e.plays === 1 ? 'play' : 'plays'}</b> · <span className="nowrap">Pico #{e.peak}</span> · <span className="nowrap"><Duration weeks={e.weeks}/></span>
+                        {e.change === 'RE' && e.hiatusWeeks ? ` · voltou após ${e.hiatusWeeks} sem.` : ''}
                       </span>
                     </span>
                   </button>

@@ -6,6 +6,7 @@ import {
   Check,
   Compass,
   LayoutGrid,
+  Maximize2,
   Minimize2,
   Pin,
   Search,
@@ -27,6 +28,7 @@ import {
   type WorkspacePrefs,
 } from '../lib/workspacePrefs';
 import { ResourceIcon } from './ResourceIcon';
+import { ScrollStrip } from './ScrollStrip';
 import { Modal } from './UI';
 
 export interface PageNavEntry {
@@ -76,29 +78,29 @@ export function ResourceMenuModal({
       className="resource-menu-dialog"
     >
       <div className="resource-menu">
-        <div className="resource-menu-compact-bar">
+        <div className={`resource-menu-compact-bar ${prefs.compactMode ? 'is-active' : ''}`}>
           <div className="resource-compact-info">
             <Minimize2 size={18} />
             <div>
-              <strong>Modo Compacto (Foco)</strong>
+              <strong>
+                {prefs.compactMode ? 'Modo Compacto ativo' : 'Modo Compacto (Foco)'}
+              </strong>
               <small>
                 {prefs.compactMode
-                  ? 'Ativo · tela inicial limpa somente com seus blocos e atalhos escolhidos.'
-                  : 'Oculte banners extensos e monte uma tela inicial enxuta só com o que você usa.'}
+                  ? 'Sua tela inicial está limpa só com seus blocos e atalhos escolhidos.'
+                  : 'Ativa na hora sem recarregar e abre seu painel limpo só com o que você usa.'}
               </small>
             </div>
           </div>
           <div className="resource-compact-controls">
-            <label className="compact-switch-pill">
-              <span>{prefs.compactMode ? 'Ativo' : 'Desligado'}</span>
-              <input
-                type="checkbox"
-                role="switch"
-                aria-label="Ativar ou desativar Modo Compacto"
-                checked={prefs.compactMode}
-                onChange={e => onToggleCompact(e.target.checked)}
-              />
-            </label>
+            <button
+              type="button"
+              className={`button small ${prefs.compactMode ? 'compact-exit-btn' : 'primary'}`}
+              onClick={() => onToggleCompact(!prefs.compactMode)}
+            >
+              {prefs.compactMode ? <Maximize2 size={14} /> : <Minimize2 size={14} />}
+              <span>{prefs.compactMode ? 'Sair do Compacto' : 'Ativar agora'}</span>
+            </button>
             <button
               type="button"
               className="button small"
@@ -113,7 +115,7 @@ export function ResourceMenuModal({
           </div>
         </div>
 
-        <div className="resource-pages-strip" aria-label="Páginas principais do aplicativo">
+        <ScrollStrip className="resource-pages-strip-wrap" trackClassName="resource-pages-strip" ariaLabel="Páginas principais do aplicativo">
           {pages.map(p => (
             <button
               type="button"
@@ -128,14 +130,14 @@ export function ResourceMenuModal({
               <ArrowUpRight size={13} />
             </button>
           ))}
-        </div>
+        </ScrollStrip>
 
         <div className="resource-search-row">
           <div className="search-field">
             <Search size={17} />
             <input
               aria-label="Buscar recurso no aplicativo"
-              placeholder="Buscar recurso… ex: Recap, Hall da Fama, Grammy, vídeo, favoritos, backup"
+              placeholder="Buscar recurso (Recap, Grammy…)"
               value={query}
               onChange={e => setQuery(e.target.value)}
             />
@@ -147,7 +149,7 @@ export function ResourceMenuModal({
           </div>
         </div>
 
-        <div className="resource-cat-pills" role="group" aria-label="Filtrar por categoria">
+        <ScrollStrip className="resource-cat-strip-wrap" trackClassName="resource-cat-pills" role="group" ariaLabel="Filtrar por categoria">
           <button
             type="button"
             className={`year-pill ${category === 'all' ? 'active' : ''}`}
@@ -165,7 +167,7 @@ export function ResourceMenuModal({
               {RESOURCE_CATEGORIES[cat].label}
             </button>
           ))}
-        </div>
+        </ScrollStrip>
 
         {grouped.length ? (
           <div className="resource-groups">
@@ -288,12 +290,12 @@ export function CompactCustomizerModal({
           <span className="eyebrow">
             <Sparkles size={13} /> MODELOS PRONTOS (1 CLIQUE)
           </span>
-          <div className="preset-grid">
+          <ScrollStrip trackClassName="compact-preset-strip" role="group" ariaLabel="Modelos prontos do Modo Compacto">
             {COMPACT_PRESETS.map(preset => (
               <button
                 type="button"
                 key={preset.id}
-                className="preset-card"
+                className="compact-preset-chip"
                 onClick={() =>
                   onChange({
                     compactMode: true,
@@ -306,7 +308,7 @@ export function CompactCustomizerModal({
                 <small>{preset.description}</small>
               </button>
             ))}
-          </div>
+          </ScrollStrip>
         </section>
 
         <div className="segmented compact-seg customizer-tabs" role="tablist" aria-label="O que personalizar">

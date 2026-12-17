@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.3.0 · beta · 2026-12-17
+
+- Explorador Top 100 no Recap, Modo Compacto instantâneo com edição ao vivo, faixas deslizáveis, login contínuo e polimento mobile completo.
+
 ## 0.2.1 · beta · 2026-12-17
 
 - Trajetória contínua na zona OUT (mergulho e ponte tracejada) e animação configurável de retorno (RE) no Estúdio.

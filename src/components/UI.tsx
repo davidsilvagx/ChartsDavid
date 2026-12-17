@@ -232,7 +232,13 @@ export function Change({ value, hiatusWeeks }: { value: ChartEntry['change']; hi
   return (
     <span
       className={`change ${value > 0 ? 'up' : value < 0 ? 'down' : 'neutral'}`}
-      aria-label={value > 0 ? `Subiu ${value} posições` : value < 0 ? `Caiu ${-value} posições` : 'Sem mudança'}
+      aria-label={
+        value > 0
+          ? `Subiu ${value} ${value === 1 ? 'posição' : 'posições'}`
+          : value < 0
+            ? `Caiu ${-value} ${-value === 1 ? 'posição' : 'posições'}`
+            : 'Sem mudança'
+      }
     >
       {value > 0 ? <ArrowUp /> : value < 0 ? <ArrowDown /> : <Minus />}
       {value !== 0 && Math.abs(value)}

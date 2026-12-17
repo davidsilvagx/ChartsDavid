@@ -69,7 +69,7 @@ export function HistoryExplorer({ weeks, charts, initialYear, selectedId, startD
               {monthNames.map((name, i) => {
                 const monthWeeks = weeksInPeriod(yearWeeks, String(y), String(i + 1).padStart(2, '0'));
                 if (!monthWeeks.length) return null;
-                return <section key={name}><h3>{name} <span>{monthWeeks.length} semanas</span></h3><div className="history-week-grid">
+                return <section key={name}><h3>{name} <span>{monthWeeks.length} {monthWeeks.length === 1 ? 'semana' : 'semanas'}</span></h3><div className="history-week-grid">
                   {monthWeeks.map(w => {
                     const chart = byId.get(w.id);
                     const loaded = chart?.status === 'loaded';

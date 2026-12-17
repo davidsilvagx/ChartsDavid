@@ -36,7 +36,7 @@ export function Welcome({ settings, onUse, onClose, onNotice, onError }: { setti
       setConnectingSync(false);
     }
   };
-  return <Modal title="Bem-vinda à sua headliner era ✦" subtitle={`Passo ${step + 1} de ${steps.length} · ${steps[step]}`} onClose={onClose} className="welcome-dialog" inheritArtwork={false}>
+  return <Modal title="Bem-vinda à sua headliner era&#160;✦" subtitle={`Passo ${step + 1} de ${steps.length} · ${steps[step]}`} onClose={onClose} className="welcome-dialog" inheritArtwork={false}>
     <div className="welcome" ref={contentRef}>
       <ol className="welcome-progress" aria-hidden="true">{steps.map((s, i) => <li key={s} className={i <= step ? 'on' : ''} />)}</ol>
       <div className="welcome-slide" key={step}>

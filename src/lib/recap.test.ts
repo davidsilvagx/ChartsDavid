@@ -252,6 +252,36 @@ describe('recap and hall of fame engine', () => {
     expect(hall.records.longestDayStreak?.days).toBe(7);
   });
 
+  it('returns up to 100 items in Recap rankings and up to 50 legends in Hall of Fame', () => {
+    const weeks = makeWeeks(settings, NOW).filter(w => !w.partial);
+    const week = weeks.find(w => w.id.startsWith('2026-01'))!;
+    const scrobbles: Scrobble[] = [];
+    for (let i = 1; i <= 115; i++) {
+      const plays = i <= 5 ? 20 - i : 2;
+      for (let p = 0; p < plays; p++) {
+        scrobbles.push({
+          timestamp: week.start + i * 30 + p,
+          artist: `Artist ${String(i).padStart(3, '0')}`,
+          track: `Track ${String(i).padStart(3, '0')}`,
+          album: `Album ${String(i).padStart(3, '0')}`,
+          image: '',
+        });
+      }
+    }
+    const cached: CachedWeek[] = [
+      { key: `t:${week.id}`, week, scrobbles, fetchedAt: NOW, cutoff: week.end, duplicates: 0, lastfmSynced: true },
+    ];
+    const periods = listRecapPeriods(cached, settings, NOW);
+    const recap = buildRecap(cached, settings, 'all', periods.year[0], [], NOW);
+    expect(recap.topTracks).toHaveLength(100);
+    expect(recap.topArtists).toHaveLength(100);
+    expect(recap.topAlbums).toHaveLength(100);
+
+    const hall = buildHallOfFame(cached, settings, 'all', NOW);
+    expect(hall.legends.tracks).toHaveLength(50);
+    expect(hall.legends.artists).toHaveLength(50);
+  });
+
   it('handles empty cache cleanly without errors', () => {
     const periods = listRecapPeriods([], settings, NOW);
     expect(periods.year).toEqual([]);

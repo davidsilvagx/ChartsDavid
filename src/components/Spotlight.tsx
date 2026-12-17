@@ -8,6 +8,7 @@ import { renderSpotlightCard } from '../lib/spotlightShare';
 import { loadMetadata, type EffectiveMeta } from '../lib/metadata';
 import type { RevealCard } from '../lib/ballot';
 import type { ItemStats } from '../lib/jury';
+import { ScrollStrip } from './ScrollStrip';
 import { Cover, Empty, Modal, MusicLoader, number, useArtworkUrl } from './UI';
 import { Awards } from './Awards';
 import { Compare } from './Compare';
@@ -79,7 +80,7 @@ export function Spotlight({charts,library,cached,settings,source,owner,namespace
       <div className="spotlight-hero">{data?.ranking[0]&&<div className="spotlight-hero-art"><Cover item={data.ranking[0]} size="large"/></div>}<div className="spotlight-hero-copy"><span className="eyebrow"><Sparkles size={13}/> EDIÇÃO PESSOAL</span><h3>{title}</h3><p>{range}</p><small>Charts e prêmios pessoais; sem vínculo com Billboard ou Grammy.</small></div></div>
       {tab!=='profile'&&<div className="spotlight-controls"><label>Nome da sua edição<input aria-label="Nome da edição Spotlight" value={name} maxLength={48} onChange={e=>{setName(e.target.value);try{localStorage.setItem(key,e.target.value);}catch{/* optional preference */}}}/></label><label>Época<select aria-label="Ano do Spotlight" value={year} onChange={e=>setYear(e.target.value)}><option value="all">Todo o histórico</option>{years.map(y=><option key={y} value={y}>{y}</option>)}</select></label></div>}
       <details className="period-help"><summary>Como criar meu chart ou minha premiação?</summary><p>Escolha a época. Em Seu chart, ajuste o Top e anime a edição. Em Premiação, escolha categorias com os nomes do Grammy, vote ou deixe o júri decidir, e comece a cerimônia. Seu perfil mostra seu tipo de ouvinte, selos e signo musical. Recordes mostram estatísticas do período; Insights, seus hábitos; Comparar, outro perfil no mesmo intervalo.</p></details>
-      <div className="spotlight-tabs" role="tablist" aria-label="Conteúdo do Spotlight">{tabs.map(([value,label,icon])=><button type="button" role="tab" className={`button small ${tab===value?'primary':''}`} key={value} aria-selected={tab===value} onClick={()=>setTab(value)}>{icon}<span>{label}</span></button>)}</div>
+      <ScrollStrip className="spotlight-tabs-wrap" trackClassName="spotlight-tabs" role="tablist" ariaLabel="Conteúdo do Spotlight">{tabs.map(([value,label,icon])=><button type="button" role="tab" className={`button small ${tab===value?'primary':''}`} key={value} aria-selected={tab===value} onClick={()=>setTab(value)}>{icon}<span>{label}</span></button>)}</ScrollStrip>
       {error&&<p className="alert error" role="alert">{error}</p>}
       {tab==='achievements'?<Achievements cached={cached} settings={settings} source={source}/>:
       tab==='profile'?<MusicProfile cached={cached} settings={settings} source={source} library={library} owner={owner} dark={dark}/>:

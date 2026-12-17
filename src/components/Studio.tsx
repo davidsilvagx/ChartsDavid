@@ -36,6 +36,7 @@ import { download } from '../lib/export';
 import { ChartCanvas, type ChartCanvasHandle } from './ChartCanvas';
 import { fitStudioCanvas } from '../lib/chartIndex';
 import { selectionInRange } from '../lib/studio';
+import { ScrollStrip } from './ScrollStrip';
 import { Cover, Empty, Modal, MusicLoader, number } from './UI';
 
 export type StudioViewMode = 'normal' | 'widescreen';
@@ -186,7 +187,7 @@ export function Studio({
   const artists=useMemo(()=>[...artistCounts.keys()].sort((a,b)=>a.localeCompare(b)),[artistCounts]);
   // Recording progress renders frequently; never rescan the library per option.
   const artistOptions=useMemo(()=>artists.map(a=><option key={a} value={a}>{a} ({artistCounts.get(a)})</option>),[artists,artistCounts]);
-  const pickerArtistOptions=useMemo(()=>artists.map(a=><option key={a} value={a}>{a} ({artistCounts.get(a)} itens)</option>),[artists,artistCounts]);
+  const pickerArtistOptions=useMemo(()=>artists.map(a=>{const n=artistCounts.get(a)??0;return <option key={a} value={a}>{a} ({n} {n===1?'item':'itens'})</option>;}),[artists,artistCounts]);
 
   // Track viewport orientation so mobile expanded widescreen ("deitado") rotates cleanly when needed
   useEffect(() => {
@@ -671,7 +672,7 @@ export function Studio({
           </div>}
 
           {!expanded && !!library.length && (
-            <div className="preset-strip" aria-label="Seleções rápidas">
+            <ScrollStrip className="preset-strip-wrap" trackClassName="preset-strip" ariaLabel="Seleções rápidas">
               <button type="button" className="chip-btn" disabled={recording} onClick={() => applyPreset('recent5')}>
                 <Sparkles size={13} />
                 <span>Top 5 recente</span>
@@ -701,7 +702,7 @@ export function Studio({
                 <Plus size={13} />
                 <span>Catálogo / Discografia</span>
               </button>
-            </div>
+            </ScrollStrip>
           )}
 
           {!expanded&&<LeaderSoundtrack items={selectedItems} clips={audioBank.clips} autoClips={autoBank.clips} mode={audioMode} onMode={value=>update('leaderAudioMode',value)} onSaveAuto={autoBank.save} loading={audioBank.loading||autoBank.loading} error={audioBank.error||autoBank.error} enabled={!!settings.leaderAudio} volume={settings.leaderVolume??.7} status={audioStatus} disabled={recording} onSave={audioBank.save} onEnabled={value=>{update('leaderAudio',value);if(value&&playing)resumeSound();if(!value){previewAudio.current?.dispose();previewAudio.current=null;}}} onVolume={value=>update('leaderVolume',value)}/>}

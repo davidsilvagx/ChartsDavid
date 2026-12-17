@@ -717,10 +717,10 @@ export function buildRecap(
     }
   }
 
-  // Sort rankings
+  // Sort rankings (keep up to Top 100 so Recap stays concise at Top 5 while letting users explore up to Top 100)
   const topTracks: RecapTrackItem[] = [...tracksAcc.values()]
     .sort((a, b) => b.item.plays - a.item.plays || a.item.name.localeCompare(b.item.name))
-    .slice(0, 10)
+    .slice(0, 100)
     .map(({ item, firstTs, dayCounts }) => {
       const peakEntry = [...dayCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
       const cs = trackChartStats.get(item.id);
@@ -737,7 +737,7 @@ export function buildRecap(
 
   const topArtists: RecapArtistItem[] = [...artistsAcc.values()]
     .sort((a, b) => b.item.plays - a.item.plays || a.item.name.localeCompare(b.item.name))
-    .slice(0, 10)
+    .slice(0, 100)
     .map(({ item, tracks, albums, days, longestRun }) => {
       const share = totalPlays ? item.plays / totalPlays : 0;
       const cs = artistChartStats.get(item.id);
@@ -758,7 +758,7 @@ export function buildRecap(
 
   const topAlbums: RecapAlbumItem[] = [...albumsAcc.values()]
     .sort((a, b) => b.item.plays - a.item.plays || a.item.name.localeCompare(b.item.name))
-    .slice(0, 10)
+    .slice(0, 100)
     .map(({ item, tracks }) => {
       const cs = albumChartStats.get(item.id);
       return {
@@ -1054,7 +1054,7 @@ export function buildHallOfFame(
   const withArtistImages = artistLib.map(a => ({ ...a, image: a.image || artistImageMap.get(a.id) || '' }));
 
   const makeLegends = (items: Item[], stats: Map<string, { peak: number; weeks: number; weeksAtOne: number }>, isArtist = false): HallLegend[] =>
-    items.slice(0, 12).map(item => {
+    items.slice(0, 50).map(item => {
       const cs = stats.get(item.id);
       return {
         item,

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import {
   Award,
   CalendarDays,
+  ChevronDown,
+  ChevronUp,
   Crown,
   Disc3,
   Download,
@@ -14,12 +16,14 @@ import {
   Trophy,
   Users,
 } from 'lucide-react';
+import { formatDateBR } from '../lib/calendar';
 import { download, shareCardPDF } from '../lib/export';
 import type { CertificationTier } from '../lib/charts';
 import type { HallOfFameData } from '../lib/recap';
 import { renderHallOfFamePoster } from '../lib/recapShare';
 import type { Item, Kind } from '../lib/types';
 import { Duration } from './Duration';
+import { ScrollStrip } from './ScrollStrip';
 import { Cover, Empty, MusicLoader, number } from './UI';
 
 type HallTab = 'legends' | 'years' | 'certs' | 'milestones';
@@ -48,6 +52,7 @@ export function HallOfFame({
 }) {
   const [tab, setTab] = useState<HallTab>('legends');
   const [legendKind, setLegendKind] = useState<Kind>('artists');
+  const [legendLimit, setLegendLimit] = useState<number>(12);
   const [certKind, setCertKind] = useState<'tracks' | 'albums'>('tracks');
   const [certFilter, setCertFilter] = useState<CertFilter>('all');
   const [exporting, setExporting] = useState(false);
@@ -137,7 +142,7 @@ export function HallOfFame({
 
       {error && <p className="alert error" role="alert">{error}</p>}
 
-      <div className="hall-tabs" role="tablist" aria-label="Alas do Hall da Fama">
+      <ScrollStrip className="hall-tabs-strip" trackClassName="hall-tabs" role="tablist" ariaLabel="Alas do Hall da Fama">
         {(
           [
             ['legends', 'Lendas & Coroas', Crown],
@@ -158,7 +163,7 @@ export function HallOfFame({
             <span>{label}</span>
           </button>
         ))}
-      </div>
+      </ScrollStrip>
 
       {tab === 'legends' && (
         <div className="hall-section">
@@ -180,7 +185,10 @@ export function HallOfFame({
                   key={k}
                   className={legendKind === k ? 'selected' : ''}
                   aria-pressed={legendKind === k}
-                  onClick={() => setLegendKind(k)}
+                  onClick={() => {
+                    setLegendKind(k);
+                    setLegendLimit(12);
+                  }}
                 >
                   <Icon size={14} />
                   <span>{lbl}</span>
@@ -219,7 +227,7 @@ export function HallOfFame({
           {legends.length > 3 && (
             <div className="panel hall-list-panel">
               <ol className="hall-rank-list">
-                {legends.slice(3, 12).map((leg, i) => (
+                {legends.slice(3, legendLimit).map((leg, i) => (
                   <li key={leg.item.id}>
                     <button type="button" onClick={() => onDetail(leg.item)}>
                       <span className="hall-rank-num">{String(i + 4).padStart(2, '0')}</span>
@@ -243,6 +251,28 @@ export function HallOfFame({
                   </li>
                 ))}
               </ol>
+              {legends.length > 12 && (
+                <div className="hall-list-more">
+                  {legendLimit < legends.length && (
+                    <button
+                      type="button"
+                      className="button small"
+                      onClick={() => setLegendLimit(v => (v < 25 ? Math.min(25, legends.length) : legends.length))}
+                    >
+                      <ChevronDown size={15} />
+                      <span>
+                        Ver até Top {legendLimit < 25 ? Math.min(25, legends.length) : legends.length}
+                      </span>
+                    </button>
+                  )}
+                  {legendLimit > 12 && (
+                    <button type="button" className="button small ghost" onClick={() => setLegendLimit(12)}>
+                      <ChevronUp size={15} />
+                      <span>Recolher para Top 12</span>
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -465,7 +495,8 @@ export function HallOfFame({
                 <span>MAIOR SEQUÊNCIA DIÁRIA</span>
                 <strong>{hall.records.longestDayStreak.days} dias seguidos</strong>
                 <small>
-                  De {hall.records.longestDayStreak.startDate} até {hall.records.longestDayStreak.endDate}
+                  De {formatDateBR(hall.records.longestDayStreak.startDate)} até{' '}
+                  {formatDateBR(hall.records.longestDayStreak.endDate)}
                 </small>
               </article>
             )}
@@ -495,7 +526,10 @@ export function HallOfFame({
               <article className="hall-rec-card">
                 <TrendingUp size={20} />
                 <span>MAIOR ESCALADA EM 1 SEMANA</span>
-                <strong>+{hall.records.biggestJump.jump} posições</strong>
+                <strong>
+                  +{hall.records.biggestJump.jump}{' '}
+                  {hall.records.biggestJump.jump === 1 ? 'posição' : 'posições'}
+                </strong>
                 <small>
                   {hall.records.biggestJump.item.name} · Sem. {hall.records.biggestJump.weekNumber}
                 </small>

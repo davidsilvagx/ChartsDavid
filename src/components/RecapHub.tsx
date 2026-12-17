@@ -3,11 +3,14 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   CalendarDays,
+  ChevronDown,
+  ChevronUp,
   Clock3,
   Crown,
   Disc3,
   Download,
   Flame,
+  ListOrdered,
   Music2,
   Pause,
   Play,
@@ -27,10 +30,12 @@ import {
   type RecapUnit,
 } from '../lib/recap';
 import { renderRecapPoster } from '../lib/recapShare';
-import type { CachedWeek, Item, Settings, SourceFilter } from '../lib/types';
+import type { CachedWeek, Item, Kind, Settings, SourceFilter } from '../lib/types';
 import { PersonaCrest } from './Emblems';
 import { HallOfFame } from './HallOfFame';
+import { RecapExplorerModal } from './RecapExplorer';
 import { RecapStories } from './RecapStories';
+import { ScrollStrip } from './ScrollStrip';
 import { Cover, Empty, MusicLoader, number, previewKnownMissing, useArtworkUrl } from './UI';
 
 export type RecapViewMode = 'recap' | 'hall';
@@ -73,6 +78,12 @@ export function RecapHub({
   const [unit, setUnit] = useState<RecapUnit>('year');
   const [periodId, setPeriodId] = useState('');
   const [storiesOpen, setStoriesOpen] = useState(false);
+  const [explorerKind, setExplorerKind] = useState<Kind | null>(null);
+  const [expandedCards, setExpandedCards] = useState<Record<Kind, boolean>>({
+    tracks: false,
+    artists: false,
+    albums: false,
+  });
 
   const [recap, setRecap] = useState<RecapData | null>(null);
   const [recapLoading, setRecapLoading] = useState(false);
@@ -98,6 +109,14 @@ export function RecapHub({
 
   const options = periodsByUnit[unit];
   const currentPeriod = options.find(o => o.id === periodId) ?? options[0] ?? null;
+
+  useEffect(() => {
+    setExpandedCards({ tracks: false, artists: false, albums: false });
+    setExplorerKind(null);
+  }, [currentPeriod?.id, currentPeriod?.unit, source]);
+
+  const toggleExpand = (k: Kind) =>
+    setExpandedCards(prev => ({ ...prev, [k]: !prev[k] }));
 
   // Compute Recap in Web Worker whenever period or data changes
   useEffect(() => {
@@ -346,6 +365,16 @@ export function RecapHub({
                   <Play size={16} fill="currentColor" />
                   <span>Assistir Stories</span>
                 </button>
+                {recap.topTracks.length > 5 && (
+                  <button
+                    type="button"
+                    className="button glass-btn"
+                    onClick={() => setExplorerKind('tracks')}
+                  >
+                    <ListOrdered size={16} />
+                    <span>Top {recap.topTracks.length}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="button glass-btn"
@@ -399,13 +428,15 @@ export function RecapHub({
             <section className="panel recap-card">
               <div className="panel-heading">
                 <div>
-                  <span className="eyebrow">TOP 5 MÚSICAS</span>
+                  <span className="eyebrow">
+                    {expandedCards.tracks ? `TOP ${Math.min(10, recap.topTracks.length)} MÚSICAS` : 'TOP 5 MÚSICAS'}
+                  </span>
                   <h3>Seus maiores hinos</h3>
                 </div>
                 <Music2 size={18} />
               </div>
               <ol className="recap-rank-list">
-                {recap.topTracks.slice(0, 5).map((t, i) => {
+                {recap.topTracks.slice(0, expandedCards.tracks ? 10 : 5).map((t, i) => {
                   const isPlaying = playingId === t.id;
                   const isLoadingAudio = loadingAudioId === t.id;
                   return (
@@ -443,18 +474,37 @@ export function RecapHub({
                   );
                 })}
               </ol>
+              {recap.topTracks.length > 5 && (
+                <div className="recap-card-footer">
+                  <button type="button" className="recap-peek-btn" onClick={() => toggleExpand('tracks')}>
+                    {expandedCards.tracks ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    <span>{expandedCards.tracks ? 'Voltar ao Top 5' : `Ver Top ${Math.min(10, recap.topTracks.length)}`}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="recap-explore-btn"
+                    onClick={() => setExplorerKind('tracks')}
+                  >
+                    <ListOrdered size={14} />
+                    <span>Explorar Top {recap.topTracks.length}</span>
+                    <ArrowUpRight size={14} />
+                  </button>
+                </div>
+              )}
             </section>
 
             <section className="panel recap-card">
               <div className="panel-heading">
                 <div>
-                  <span className="eyebrow">TOP 5 ARTISTAS & SUPERFÃ</span>
+                  <span className="eyebrow">
+                    {expandedCards.artists ? `TOP ${Math.min(10, recap.topArtists.length)} ARTISTAS & SUPERFÃ` : 'TOP 5 ARTISTAS & SUPERFÃ'}
+                  </span>
                   <h3>Quem dominou seu fone</h3>
                 </div>
                 <Users size={18} />
               </div>
               <ol className="recap-rank-list">
-                {recap.topArtists.slice(0, 5).map((a, i) => (
+                {recap.topArtists.slice(0, expandedCards.artists ? 10 : 5).map((a, i) => (
                   <li key={a.id} className={i === 0 ? 'is-first' : ''}>
                     <span className="recap-pos">{String(i + 1).padStart(2, '0')}</span>
                     <button type="button" className="recap-row-main" onClick={() => onDetail(a)}>
@@ -470,6 +520,23 @@ export function RecapHub({
                   </li>
                 ))}
               </ol>
+              {recap.topArtists.length > 5 && (
+                <div className="recap-card-footer">
+                  <button type="button" className="recap-peek-btn" onClick={() => toggleExpand('artists')}>
+                    {expandedCards.artists ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                    <span>{expandedCards.artists ? 'Voltar ao Top 5' : `Ver Top ${Math.min(10, recap.topArtists.length)}`}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="recap-explore-btn"
+                    onClick={() => setExplorerKind('artists')}
+                  >
+                    <ListOrdered size={14} />
+                    <span>Explorar Top {recap.topArtists.length}</span>
+                    <ArrowUpRight size={14} />
+                  </button>
+                </div>
+              )}
             </section>
           </div>
 
@@ -483,37 +550,56 @@ export function RecapHub({
                 <Disc3 size={18} />
               </div>
               {recap.topAlbums.length ? (
-                <div className="recap-albums-wrap">
-                  <div className="recap-mosaic" aria-label="Mosaico dos álbuns mais ouvidos">
-                    {recap.mosaicAlbums.slice(0, recap.mosaicAlbums.length >= 9 ? 9 : 4).map(al => (
+                <>
+                  <div className="recap-albums-wrap">
+                    <div className="recap-mosaic" aria-label="Mosaico dos álbuns mais ouvidos">
+                      {recap.mosaicAlbums.slice(0, recap.mosaicAlbums.length >= 9 ? 9 : 4).map(al => (
+                        <button
+                          type="button"
+                          key={al.id}
+                          className="mosaic-tile"
+                          title={`${al.name} — ${al.artist} (${al.plays} plays)`}
+                          onClick={() => onDetail(al)}
+                        >
+                          <Cover item={al} />
+                        </button>
+                      ))}
+                    </div>
+                    <ol className="recap-rank-list compact-list">
+                      {recap.topAlbums.slice(0, expandedCards.albums ? 10 : 5).map((al, i) => (
+                        <li key={al.id}>
+                          <span className="recap-pos">{String(i + 1).padStart(2, '0')}</span>
+                          <button type="button" className="recap-row-main" onClick={() => onDetail(al)}>
+                            <span className="truncate">
+                              <strong>{al.name}</strong>
+                              <small>
+                                {al.artist} · {al.uniqueTracks} {al.uniqueTracks === 1 ? 'faixa' : 'faixas'}
+                              </small>
+                            </span>
+                          </button>
+                          <span className="recap-count">{number(al.plays)}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                  {recap.topAlbums.length > 5 && (
+                    <div className="recap-card-footer">
+                      <button type="button" className="recap-peek-btn" onClick={() => toggleExpand('albums')}>
+                        {expandedCards.albums ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                        <span>{expandedCards.albums ? 'Voltar ao Top 5' : `Ver Top ${Math.min(10, recap.topAlbums.length)}`}</span>
+                      </button>
                       <button
                         type="button"
-                        key={al.id}
-                        className="mosaic-tile"
-                        title={`${al.name} — ${al.artist} (${al.plays} plays)`}
-                        onClick={() => onDetail(al)}
+                        className="recap-explore-btn"
+                        onClick={() => setExplorerKind('albums')}
                       >
-                        <Cover item={al} />
+                        <ListOrdered size={14} />
+                        <span>Explorar Top {recap.topAlbums.length}</span>
+                        <ArrowUpRight size={14} />
                       </button>
-                    ))}
-                  </div>
-                  <ol className="recap-rank-list compact-list">
-                    {recap.topAlbums.slice(0, 5).map((al, i) => (
-                      <li key={al.id}>
-                        <span className="recap-pos">{String(i + 1).padStart(2, '0')}</span>
-                        <button type="button" className="recap-row-main" onClick={() => onDetail(al)}>
-                          <span className="truncate">
-                            <strong>{al.name}</strong>
-                            <small>
-                              {al.artist} · {al.uniqueTracks} {al.uniqueTracks === 1 ? 'faixa' : 'faixas'}
-                            </small>
-                          </span>
-                        </button>
-                        <span className="recap-count">{number(al.plays)}</span>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
+                    </div>
+                  )}
+                </>
               ) : (
                 <p className="note">Nenhum álbum identificado nas reproduções deste período.</p>
               )}
@@ -529,24 +615,31 @@ export function RecapHub({
               </div>
               {recap.timeline.length ? (
                 <>
-                  <div className="recap-timeline-chart" role="img" aria-label="Evolução de reproduções ao longo do período">
+                  <ScrollStrip
+                    className="recap-timeline-wrap"
+                    trackClassName="recap-timeline-chart"
+                    role="region"
+                    ariaLabel="Evolução de reproduções ao longo do período"
+                  >
                     {recap.timeline.map(pt => (
                       <div
                         key={pt.id}
                         className={`recap-tl-col ${pt.eraShift ? 'is-shift' : ''}`}
-                        title={`${pt.label}: ${pt.plays} plays · Líder: ${pt.topArtist || '—'}`}
+                        title={`${pt.label}: ${pt.plays} ${pt.plays === 1 ? 'play' : 'plays'} · Líder: ${pt.topArtist || '—'}`}
                       >
                         <i style={{ height: `${Math.max(8, Math.round((pt.plays / maxTimeline) * 100))}%` }} />
                         <span>{pt.label}</span>
                       </div>
                     ))}
-                  </div>
+                  </ScrollStrip>
                   <div className="recap-eras-strip">
                     {recap.eras.slice(0, 6).map((era, idx) => (
                       <div key={`${era.artist}-${idx}`} className="era-pill-card">
                         <small>{era.fromLabel === era.toLabel ? era.fromLabel : `${era.fromLabel}–${era.toLabel}`}</small>
                         <strong>{era.artist}</strong>
-                        <span>{number(era.plays)} plays</span>
+                        <span>
+                          {number(era.plays)} {era.plays === 1 ? 'play' : 'plays'}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -696,6 +789,18 @@ export function RecapHub({
             </section>
           </div>
         </div>
+      )}
+
+      {explorerKind && recap && recap.totalPlays > 0 && (
+        <RecapExplorerModal
+          recap={recap}
+          initialKind={explorerKind}
+          playingId={playingId}
+          loadingAudioId={loadingAudioId}
+          onPreview={onPreview}
+          onDetail={onDetail}
+          onClose={() => setExplorerKind(null)}
+        />
       )}
 
       {storiesOpen && recap && recap.totalPlays > 0 && (
