@@ -46,8 +46,8 @@ export function AppUpdateOverlay() {
 
           <h2 id="app-update-heading">Atualizando o LastChart…</h2>
           <p>
-            Aplicando as melhorias mais recentes acima do cache. Sua conta e seus dados continuam
-            100% salvos.
+            Aplicando novidades e melhorias para seus charts e músicas. Sua conta e seu histórico
+            continuam 100% salvos.
           </p>
 
           <div className="loading-equalizer" aria-hidden="true">
@@ -67,7 +67,7 @@ export function AppUpdateOverlay() {
             <span style={{ width: `${Math.max(12, Math.min(100, update.progress))}%` }} />
           </div>
 
-          <small className="app-update-step">{update.step || 'Preparando a nova versão…'}</small>
+          <small className="app-update-step">{update.step || 'Preparando o palco para a nova versão…'}</small>
         </div>
       </div>
     );

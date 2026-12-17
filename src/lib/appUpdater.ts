@@ -222,15 +222,15 @@ export async function applyAppUpdateNow(
     targetVersion: target.version,
     targetBuildId: target.buildId,
     reason: target.reason,
-    step: 'Baixando a nova versão…',
+    step: 'Preparando as novidades…',
     progress: 26,
   });
 
   try {
     await (deps.activateServiceWorker ?? defaultActivateServiceWorker)();
-    setState({ step: 'Limpando cache antigo…', progress: 64 });
+    setState({ step: 'Afinando seus charts e músicas…', progress: 64 });
     await (deps.clearCaches ?? defaultClearCaches)();
-    setState({ step: 'Aplicando melhorias…', progress: 90 });
+    setState({ step: 'Aplicando melhorias para suas músicas…', progress: 90 });
 
     const elapsed = nowFn() - startedAt;
     if (elapsed < minOverlayMs) {
@@ -242,7 +242,7 @@ export async function applyAppUpdateNow(
       buildId: target.buildId,
       at: nowFn(),
     });
-    setState({ step: 'Pronto! Recarregando…', progress: 100 });
+    setState({ step: 'Tudo afinado! Abrindo a nova versão…', progress: 100 });
     await delay(prefersReducedMotion() ? 40 : 140);
 
     const reload = deps.reload ?? (() => window.location.reload());
@@ -383,24 +383,24 @@ export function startAppUpdater(): void {
       setState({
         phase: 'updating',
         currentVersion: CURRENT_VERSION,
-        targetVersion: '0.5.0',
-        step: 'Limpando cache antigo…',
+        targetVersion: '0.5.1',
+        step: 'Afinando seus charts e músicas…',
         progress: 64,
       });
     } else if (preview === 'deferred') {
       setState({
         phase: 'deferred',
         currentVersion: CURRENT_VERSION,
-        targetVersion: '0.5.0',
+        targetVersion: '0.5.1',
         step: 'Atualização pronta · será aplicada ao concluir',
         progress: 0,
       });
     } else if (preview === 'updated') {
       setState({
         phase: 'updated',
-        currentVersion: '0.5.0',
-        targetVersion: '0.5.0',
-        step: 'Atualizado para a versão 0.5.0',
+        currentVersion: '0.5.1',
+        targetVersion: '0.5.1',
+        step: 'Atualizado para a versão 0.5.1',
         progress: 100,
       });
     }

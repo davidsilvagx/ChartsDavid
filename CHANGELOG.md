@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.5.1 · beta · 2026-12-17
+
+- Deixa as mensagens da tela de atualização mais musicais e alinhadas ao LastChart.
+
 ## 0.5.0 · beta · 2026-12-17
 
 - Adiciona atualização instantânea à prova de cache (web e PWA) com tela animada 'Atualizando o LastChart…', limpeza de cache e manifesto /version.json.
