@@ -295,3 +295,95 @@ it('bridges directly in dashed style from exit rank to comeback rank without dro
   });
   expect(departingTexts.some(t => t.includes('DirectBridge'))).toBe(true);
 });
+
+it('freezes a comeback landmark card (RE rank + track name + album) at the exact return position after the playhead passes, respecting reentryPin toggle and missing weeks', () => {
+  const weeks = makeWeeks({ ...defaults, startDate: '2026-01-02' }, Date.parse('2026-03-15T12:00Z'));
+  // Week 0: #3, Weeks 1-2: OUT (loaded), Week 3: RE at #8, Weeks 4-6: #5 -> #2 -> #1
+  const cache: CachedWeek[] = weeks.map((week, i) => {
+    const scrobbles = [];
+    for (let f = 0; f < 10; f++) {
+      const plays = 20 - f * 2;
+      for (let p = 0; p < plays; p++) {
+        scrobbles.push({ track: `Filler ${f}`, artist: 'QA', album: 'Fillers', image: '', timestamp: week.start + 60 + f * 30 + p });
+      }
+    }
+    const heroPlays = i === 0 ? 17 : i === 1 || i === 2 ? 0 : i === 3 ? 7 : i === 4 ? 13 : 22;
+    for (let p = 0; p < heroPlays; p++) {
+      scrobbles.push({ track: 'HOT Comeback', artist: 'LE SSERAFIM', album: 'HOT EP', image: '', timestamp: week.start + 10 + p });
+    }
+    return { key: week.id, week, cutoff: week.end, fetchedAt: 1, duplicates: 0, scrobbles };
+  });
+  const charts = buildCharts(weeks, cache, 'tracks');
+  const hero = getLibrary(cache, 'tracks').filter(i => i.name === 'HOT Comeback');
+
+  const runPinDraw = (reentryPin: boolean, width = 1280, height = 720, position = 5) => {
+    const texts: string[] = [];
+    let glow = 0;
+    let shadowBlur = 0;
+    const stack: number[] = [];
+    const gradient = { addColorStop: vi.fn() };
+    const ctx = new Proxy(
+      {
+        get shadowBlur() { return shadowBlur; },
+        set shadowBlur(v: number) { shadowBlur = v; },
+        save() { stack.push(shadowBlur); },
+        restore() { shadowBlur = stack.pop() ?? 0; },
+        stroke() { if (shadowBlur > 0) glow++; },
+        fillText(t: string) { texts.push(t); },
+        measureText: (s: string) => ({ width: s.length * 5 }),
+        createLinearGradient: () => gradient,
+        createRadialGradient: () => gradient,
+      } as unknown as CanvasRenderingContext2D,
+      { get(target, key) { return Reflect.get(target, key) ?? vi.fn(); } },
+    );
+    drawChart(ctx, width, height, {
+      charts,
+      items: hero,
+      settings: { ...studioDefaults, mode: 'lines', outLineMode: 'bridge', reentryFx: true, reentryPin, top: 100 },
+      position,
+      dark: true,
+      kind: 'tracks',
+    });
+    return { texts, glow };
+  };
+
+  // With reentryPin ON at week 5 (2 weeks after RE at week 3 #8): frozen card shows RE #8, track name & album with glow === 1
+  const onDesktop = runPinDraw(true, 1280, 720, 5);
+  expect(onDesktop.glow).toBe(1);
+  expect(onDesktop.texts.some(t => t.includes('RE #8'))).toBe(true);
+  expect(onDesktop.texts.some(t => t.includes('HOT Comeback'))).toBe(true);
+  expect(onDesktop.texts.some(t => t.includes('HOT EP'))).toBe(true);
+
+  // Compact mobile (360x410) also freezes the RE #8 landmark cleanly
+  const onMobile = runPinDraw(true, 360, 410, 5);
+  expect(onMobile.glow).toBe(1);
+  expect(onMobile.texts.some(t => t.includes('RE #8'))).toBe(true);
+
+  // With reentryPin OFF: no frozen RE #8 stamp is drawn
+  const off = runPinDraw(false, 1280, 720, 5);
+  expect(off.glow).toBe(1);
+  expect(off.texts.some(t => t.includes('RE #8'))).toBe(false);
+
+  // Missing week right before return must NEVER trigger a frozen comeback pin
+  const chartsWithMissing = buildCharts(weeks, cache.filter((_, i) => i !== 2), 'tracks');
+  const missingTexts: string[] = [];
+  const gradient = { addColorStop: vi.fn() };
+  const ctxMissing = new Proxy(
+    {
+      fillText(t: string) { missingTexts.push(t); },
+      measureText: (s: string) => ({ width: s.length * 5 }),
+      createLinearGradient: () => gradient,
+      createRadialGradient: () => gradient,
+    } as unknown as CanvasRenderingContext2D,
+    { get(target, key) { return Reflect.get(target, key) ?? vi.fn(); } },
+  );
+  drawChart(ctxMissing, 1280, 720, {
+    charts: chartsWithMissing,
+    items: hero,
+    settings: { ...studioDefaults, mode: 'lines', outLineMode: 'bridge', reentryPin: true, top: 100 },
+    position: 5,
+    dark: true,
+    kind: 'tracks',
+  });
+  expect(missingTexts.some(t => t.includes('RE #'))).toBe(false);
+});

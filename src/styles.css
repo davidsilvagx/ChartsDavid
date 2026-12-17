@@ -10822,3 +10822,113 @@ dialog.recap-stories-dialog::backdrop {
   }
 }
 
+/* Studio inline OUT trajectory & Frozen Comeback controls */
+.studio-line-style-bar {
+  display: grid;
+  gap: 12px;
+  margin: 0 20px 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface-alt);
+}
+
+.studio-line-select-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 375px);
+  align-items: center;
+  gap: 12px;
+}
+
+.studio-line-select-label {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.studio-line-select-label strong {
+  font-size: 0.84rem;
+  color: var(--text);
+}
+
+.studio-line-select-label small {
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.studio-line-select-row select {
+  width: 100%;
+  min-width: 0;
+}
+
+.studio-line-toggles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.studio-line-toggle {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.studio-line-toggle.is-on {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+
+.studio-line-toggle > span {
+  min-width: 0;
+}
+
+.studio-line-toggle small {
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.studio-line-toggle input[type='checkbox'] {
+  flex-shrink: 0;
+}
+
+.studio-toggle-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.studio-toggle-title svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .studio-line-style-bar {
+    margin: 0 14px 12px;
+    padding: 12px;
+    gap: 10px;
+  }
+  .studio-line-select-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .studio-line-toggles {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}
+
+

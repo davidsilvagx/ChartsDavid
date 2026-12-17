@@ -12,6 +12,7 @@ import {
   Minimize2,
   Monitor,
   Pause,
+  Pin,
   Play,
   Plus,
   RectangleHorizontal,
@@ -650,12 +651,13 @@ export function Studio({
               {!expanded && (
                 <button
                   type="button"
-                  className="icon-button surface-btn"
+                  className="button small studio-settings-btn"
                   onClick={() => setControls(v => !v)}
                   aria-label="Mostrar controles do estúdio"
                   aria-expanded={controls}
                 >
-                  <SlidersHorizontal size={18} />
+                  <SlidersHorizontal size={15} />
+                  <span>Ajustes</span>
                 </button>
               )}
             </div>
@@ -706,6 +708,71 @@ export function Studio({
           )}
 
           {!expanded&&<LeaderSoundtrack items={selectedItems} clips={audioBank.clips} autoClips={autoBank.clips} mode={audioMode} onMode={value=>update('leaderAudioMode',value)} onSaveAuto={autoBank.save} loading={audioBank.loading||autoBank.loading} error={audioBank.error||autoBank.error} enabled={!!settings.leaderAudio} volume={settings.leaderVolume??.7} status={audioStatus} disabled={recording} onSave={audioBank.save} onEnabled={value=>{update('leaderAudio',value);if(value&&playing)resumeSound();if(!value){previewAudio.current?.dispose();previewAudio.current=null;}}} onVolume={value=>update('leaderVolume',value)}/>}
+
+          {!expanded && settings.mode === 'lines' && (
+            <div className="studio-line-style-bar" role="region" aria-label="Estilo da linha fora do Top e retornos">
+              <label className="studio-line-select-row">
+                <span className="studio-line-select-label">
+                  <strong>Linha ao sair do Top (OUT)</strong>
+                  <small>
+                    {(settings.outLineMode ?? 'dive') === 'bridge'
+                      ? 'Pontilhada direto (descendo ou subindo) até a posição de retorno.'
+                      : (settings.outLineMode ?? 'dive') === 'break'
+                        ? 'Interrompe o traço fora do Top e retoma fixo no retorno.'
+                        : 'Pontilhada até a zona OUT abaixo do Top e sobe ao voltar.'}
+                  </small>
+                </span>
+                <select
+                  aria-label="Estilo da linha ao sair do Top (OUT)"
+                  value={settings.outLineMode ?? 'dive'}
+                  disabled={recording}
+                  onChange={e => update('outLineMode', e.target.value as StudioSettings['outLineMode'])}
+                >
+                  <option value="dive">Pontilhada até o final (zona OUT)</option>
+                  <option value="bridge">Pontilhada direto à posição de retorno (RE)</option>
+                  <option value="break">Interromper linha (clássico)</option>
+                </select>
+              </label>
+
+              <div className="studio-line-toggles">
+                <label className={`switch-row studio-line-toggle ${settings.reentryPin !== false ? 'is-on' : ''}`}>
+                  <span>
+                    <strong className="studio-toggle-title">
+                      <Pin size={14} />
+                      <span>Marco congelado (RE)</span>
+                    </strong>
+                    <small>Fixa capa, posição e nome no ponto em que a faixa volta.</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label="Ativar marco congelado no retorno"
+                    checked={settings.reentryPin !== false}
+                    disabled={recording}
+                    onChange={e => update('reentryPin', e.target.checked)}
+                  />
+                </label>
+
+                <label className={`switch-row studio-line-toggle ${settings.reentryFx !== false ? 'is-on' : ''}`}>
+                  <span>
+                    <strong className="studio-toggle-title">
+                      <Sparkles size={14} />
+                      <span>Animação de retorno</span>
+                    </strong>
+                    <small>Pulso ciano, faíscas e selo ✦ RETORNO ao voltar ao Top.</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label="Ativar animação de retorno"
+                    checked={settings.reentryFx !== false}
+                    disabled={recording}
+                    onChange={e => update('reentryFx', e.target.checked)}
+                  />
+                </label>
+              </div>
+            </div>
+          )}
 
           <div ref={stageRef} className={`canvas-stage ${viewMode === 'widescreen' ? 'widescreen-stage' : ''}`}>
             <ChartCanvas
@@ -1068,6 +1135,19 @@ export function Studio({
                     role="switch"
                     checked={settings.reentryFx !== false}
                     onChange={e => update('reentryFx', e.target.checked)}
+                  />
+                </label>
+
+                <label className="switch-row">
+                  <span>
+                    Marco congelado no retorno (capa + nome)
+                    <small>Fixa um mini-card com capa, posição e nome da faixa no ponto exato em que ela voltou ao Top.</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={settings.reentryPin !== false}
+                    onChange={e => update('reentryPin', e.target.checked)}
                   />
                 </label>
 

@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.4.0 · beta · 2026-12-17
+
+- Adiciona Marco Congelado de Retorno (capa, posição e nome fixados no ponto do RE) e controles rápidos de linha OUT/RE direto na tela do Estúdio.
+
 ## 0.3.1 · beta · 2026-12-17
 
 - Aprimora a opção de linha pontilhada direta até a posição de retorno (RE) no Estúdio, com transições suaves e rótulos claros.

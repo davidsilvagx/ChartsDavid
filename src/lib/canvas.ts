@@ -188,6 +188,7 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
 
   const outLineMode = s.outLineMode ?? 'dive';
   const reentryFx = s.reentryFx !== false;
+  const reentryPin = s.reentryPin !== false;
   const left = compact ? 34 : 54;
   const right = compact ? Math.min(138, Math.round(width * 0.38)) : Math.min(248, Math.round(width * 0.28));
   const top = compact ? 66 : 80;
@@ -250,6 +251,17 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
   }> = [];
   const outBeacons: Array<{ x: number; y: number; color: string }> = [];
   const bridgeBadges: Array<{ x: number; y: number; color: string }> = [];
+  const reentryPins: Array<{
+    item: Item;
+    color: string;
+    rank: number;
+    x: number;
+    y: number;
+    weekIdx: number;
+    hiatus?: number;
+    alpha: number;
+    emerge: number;
+  }> = [];
   let usedOutLane = false;
   const enableGlow = !reduced && items.length <= 18;
 
@@ -544,6 +556,32 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
         rankAt(i - 1) === null &&
         prevInBefore(i) !== -1;
 
+      if (
+        reentryPin &&
+        isReentryHere &&
+        position - i > 0.28 &&
+        px >= left + (compact ? 10 : 14) &&
+        px <= endpoint - (compact ? 16 : 22)
+      ) {
+        const distFromHead = position - i;
+        const emerge = reduced ? 1 : Math.min(1, Math.max(0, (distFromHead - 0.28) / 0.52));
+        const edgeFade = Math.min(1, Math.max(0, (px - (left + 6)) / (compact ? 26 : 36)));
+        const pinAlpha = emerge * edgeFade;
+        if (pinAlpha > 0.05) {
+          reentryPins.push({
+            item,
+            color,
+            rank,
+            x: px,
+            y: py,
+            weekIdx: i,
+            hiatus: hiatusMaps[i]?.get(item.id),
+            alpha: pinAlpha,
+            emerge,
+          });
+        }
+      }
+
       if (next && next <= s.top && charts[i + 1]?.status === 'loaded' && (i < current || fraction > 0)) {
         const t = i < current ? 1 : fraction;
         const ease = t * t * (3 - 2 * t);
@@ -603,6 +641,7 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
   }
 
   // Draw midpoint OUT pills on direct bridges
+  const placedPinRects: Array<{ x: number; y: number; w: number; h: number }> = [];
   for (const badge of bridgeBadges) {
     ctx.save();
     const bw = compact ? 24 : 28;
@@ -618,6 +657,305 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
     ctx.textAlign = 'center';
     ctx.fillText('OUT', badge.x, badge.y + (compact ? 2.5 : 3));
     ctx.restore();
+    placedPinRects.push({ x: badge.x - bw / 2 - 3, y: badge.y - bh / 2 - 3, w: bw + 6, h: bh + 6 });
+  }
+
+  // Draw Frozen Comeback Landmarks ("Marco Congelado de Retorno") pinned right where each RE occurred.
+  // Drawn without shadowBlur so per-competitor stroke glow stays strictly 1.
+  if (reentryPins.length > 0) {
+    const orderedPins = [...reentryPins].sort((a, b) => b.weekIdx - a.weekIdx || a.rank - b.rank);
+    const maxFullCards = compact ? 4 : 6;
+    let fullCardsDrawn = 0;
+
+    const overlapsAny = (rx: number, ry: number, rw: number, rh: number, pad = 4) =>
+      placedPinRects.some(
+        r => rx - pad < r.x + r.w && rx + rw + pad > r.x && ry - pad < r.y + r.h && ry + rh + pad > r.y,
+      );
+
+    const drawMiniVinyl = (cx: number, cy: number, r: number, color: string) => {
+      ctx.fillStyle = '#090d14';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.68, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#090d14';
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(1.2, r * 0.13), 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    const minPinX = left + 4;
+    const maxPinX = Math.max(minPinX + 10, Math.min(endpoint - (compact ? 14 : 20), width - right - 4));
+
+    for (const pin of orderedPins) {
+      const ease = pin.emerge * pin.emerge * (3 - 2 * pin.emerge);
+      const isTop1 = pin.rank === 1;
+      const ringAccent = isTop1 ? '#f5c451' : dark ? '#38bdf8' : '#0284c7';
+      const coverImg = imageCache.get(pin.item.image);
+
+      ctx.save();
+      ctx.globalAlpha = pin.alpha;
+
+      // 1) Always draw luminous comeback anchor gem right on the curve coordinate
+      if (!reduced && pin.emerge < 0.98) {
+        // Brief crystallization freeze ring as the landmark snaps into place behind the playhead
+        ctx.save();
+        ctx.strokeStyle = ringAccent;
+        ctx.globalAlpha = pin.alpha * (1 - pin.emerge) * 0.72;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(pin.x, pin.y, (compact ? 6 : 8) + (1 - pin.emerge) * (compact ? 10 : 14), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = ringAccent;
+      ctx.globalAlpha = pin.alpha * 0.22;
+      ctx.beginPath();
+      ctx.arc(pin.x, pin.y, compact ? 7.5 : 9.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = pin.alpha * 0.95;
+      ctx.strokeStyle = ringAccent;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(pin.x, pin.y, compact ? 4.6 : 5.8, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = pin.color;
+      ctx.beginPath();
+      ctx.arc(pin.x, pin.y, compact ? 2.7 : 3.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(pin.x, pin.y, 1.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2) Try placing a frosted-glass Comeback Mini-Card (cover + ✦ RE #rank + song/album name)
+      const coverSz = compact ? 22 : 30;
+      const cardH = compact ? 32 : 42;
+      const padInner = compact ? 5 : 6;
+      const badgeBase = isTop1 ? '★ RE #1' : `✦ RE #${pin.rank}`;
+      const badgeLabel = pin.hiatus
+        ? compact
+          ? `${badgeBase} · ${pin.hiatus}s`
+          : `${badgeBase} · ${pin.hiatus}s fora`
+        : badgeBase;
+      const subLabel = !compact
+        ? pin.item.album && options.kind === 'tracks'
+          ? pin.item.album
+          : pin.item.artist
+        : '';
+
+      ctx.font = `800 ${compact ? 7.5 : 8.5}px ${UI_FONT}`;
+      const badgeW = ctx.measureText(badgeLabel).width;
+      ctx.font = `700 ${compact ? 9 : 10.5}px ${UI_FONT}`;
+      const nameW = ctx.measureText(pin.item.name).width;
+      ctx.font = `500 8.5px ${UI_FONT}`;
+      const subW = subLabel ? ctx.measureText(subLabel).width : 0;
+
+      const textXOff = padInner + coverSz + (compact ? 6 : 8);
+      const desiredTextW = Math.max(
+        badgeW,
+        Math.min(nameW, compact ? 86 : 122),
+        Math.min(subW, compact ? 0 : 122),
+      );
+      const cardW = Math.min(
+        compact ? 130 : 174,
+        Math.max(compact ? 94 : 118, textXOff + desiredTextW + (compact ? 8 : 10)),
+      );
+
+      let placedFull = false;
+      if (fullCardsDrawn < maxFullCards && maxPinX - minPinX >= cardW) {
+        const stem = compact ? 12 : 16;
+        const centeredX = Math.max(minPinX, Math.min(maxPinX - cardW, pin.x - cardW / 2));
+        const leftShiftX = Math.max(minPinX, Math.min(maxPinX - cardW, pin.x - cardW + 14));
+        const rightShiftX = Math.max(minPinX, Math.min(maxPinX - cardW, pin.x - 14));
+        const candidates: Array<{ x: number; y: number; dir: 'up' | 'down' }> = [
+          { x: centeredX, y: pin.y - stem - cardH, dir: 'up' },
+          { x: centeredX, y: pin.y + stem, dir: 'down' },
+          { x: centeredX, y: pin.y - stem - cardH * 2 - 6, dir: 'up' },
+          { x: centeredX, y: pin.y + stem + cardH + 6, dir: 'down' },
+          { x: leftShiftX, y: pin.y - stem - cardH, dir: 'up' },
+          { x: leftShiftX, y: pin.y + stem, dir: 'down' },
+          { x: rightShiftX, y: pin.y - stem - cardH, dir: 'up' },
+          { x: rightShiftX, y: pin.y + stem, dir: 'down' },
+        ];
+
+        const chosen = candidates.find(
+          c =>
+            c.y >= top + 2 &&
+            c.y + cardH <= bottom - 2 &&
+            !overlapsAny(c.x, c.y, cardW, cardH, compact ? 4 : 5),
+        );
+
+        if (chosen) {
+          placedFull = true;
+          fullCardsDrawn++;
+          const lift = (1 - ease) * (chosen.dir === 'up' ? 5 : -5);
+          const cx = chosen.x;
+          const cy = chosen.y + lift;
+          const anchorEdgeY = chosen.dir === 'up' ? cy + cardH : cy;
+          const attachX = Math.max(cx + 10, Math.min(cx + cardW - 10, pin.x));
+
+          // Hairline tether stem connecting curve node to frozen card
+          ctx.strokeStyle = isTop1 ? 'rgba(245, 196, 81, 0.72)' : dark ? 'rgba(56, 189, 248, 0.65)' : 'rgba(2, 132, 199, 0.58)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(pin.x, pin.y + (chosen.dir === 'up' ? -(compact ? 5.5 : 6.8) : compact ? 5.5 : 6.8));
+          ctx.lineTo(attachX, anchorEdgeY);
+          ctx.stroke();
+
+          // Subtle drop plate (zero shadowBlur)
+          roundRectPath(ctx, cx, cy + 1.5, cardW, cardH, compact ? 8 : 10);
+          ctx.fillStyle = dark ? 'rgba(0, 0, 0, 0.34)' : 'rgba(15, 23, 42, 0.09)';
+          ctx.fill();
+
+          // Frosted-glass card body
+          roundRectPath(ctx, cx, cy, cardW, cardH, compact ? 8 : 10);
+          ctx.fillStyle = dark ? 'rgba(9, 15, 28, 0.92)' : 'rgba(255, 255, 255, 0.96)';
+          ctx.fill();
+          ctx.strokeStyle = isTop1
+            ? 'rgba(245, 196, 81, 0.8)'
+            : dark
+              ? 'rgba(56, 189, 248, 0.58)'
+              : 'rgba(2, 132, 199, 0.48)';
+          ctx.lineWidth = 1.15;
+          ctx.stroke();
+
+          // Top inner gloss hairline
+          ctx.strokeStyle = dark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(255, 255, 255, 0.75)';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(cx + 8, cy + 0.9);
+          ctx.lineTo(cx + cardW - 8, cy + 0.9);
+          ctx.stroke();
+
+          // Rounded-square album/song cover art thumbnail
+          const artX = cx + padInner;
+          const artY = cy + (cardH - coverSz) / 2;
+          ctx.save();
+          roundRectPath(ctx, artX, artY, coverSz, coverSz, 5);
+          ctx.clip();
+          ctx.fillStyle = pin.color;
+          ctx.fillRect(artX, artY, coverSz, coverSz);
+          if (coverImg) {
+            ctx.drawImage(coverImg, artX, artY, coverSz, coverSz);
+          } else {
+            drawMiniVinyl(artX + coverSz / 2, artY + coverSz / 2, coverSz / 2, pin.color);
+          }
+          ctx.restore();
+
+          // Colored track accent frame around cover
+          roundRectPath(ctx, artX, artY, coverSz, coverSz, 5);
+          ctx.strokeStyle = isTop1 ? '#f5c451' : pin.color;
+          ctx.lineWidth = 1.25;
+          ctx.stroke();
+
+          // Typography inside frozen comeback card
+          const tx = cx + textXOff;
+          const textMaxW = Math.max(36, cardW - textXOff - (compact ? 6 : 8));
+          ctx.textAlign = 'left';
+
+          ctx.fillStyle = isTop1 ? (dark ? '#fde68a' : '#b45309') : dark ? '#7dd3fc' : '#0369a1';
+          ctx.font = `800 ${compact ? 7.5 : 8.5}px ${UI_FONT}`;
+          ctx.fillText(
+            truncateCanvasText(ctx, badgeLabel, textMaxW),
+            tx,
+            cy + (compact ? 12.5 : 13.5),
+          );
+
+          ctx.fillStyle = fg;
+          ctx.font = `700 ${compact ? 9 : 10.5}px ${UI_FONT}`;
+          ctx.fillText(
+            truncateCanvasText(ctx, pin.item.name, textMaxW),
+            tx,
+            cy + (compact ? 24.5 : 26),
+          );
+
+          if (!compact && subLabel) {
+            ctx.fillStyle = muted;
+            ctx.font = `500 8.5px ${UI_FONT}`;
+            ctx.fillText(truncateCanvasText(ctx, subLabel, textMaxW), tx, cy + 36.5);
+          }
+
+          placedPinRects.push({ x: chosen.x, y: chosen.y, w: cardW, h: cardH });
+        }
+      }
+
+      // 3) Compact Circular Cover Medallion fallback when chart is tightly packed
+      if (!placedFull) {
+        const medR = compact ? 9 : 11.5;
+        const medW = medR * 2 + 4;
+        const medH = medR * 2 + 12;
+        const medCandidates = [
+          { mx: Math.max(minPinX + medR, Math.min(maxPinX - medR, pin.x)), my: pin.y - medR - 11, dir: 'up' as const },
+          { mx: Math.max(minPinX + medR, Math.min(maxPinX - medR, pin.x)), my: pin.y + medR + 11, dir: 'down' as const },
+        ];
+        const chosenMed = medCandidates.find(
+          m =>
+            m.my - medR >= top + 2 &&
+            m.my + medR + 10 <= bottom - 2 &&
+            !overlapsAny(m.mx - medW / 2, m.my - medR, medW, medH, 3),
+        );
+        if (chosenMed) {
+          ctx.strokeStyle = ringAccent;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(pin.x, pin.y + (chosenMed.dir === 'up' ? -5 : 5));
+          ctx.lineTo(chosenMed.mx, chosenMed.my + (chosenMed.dir === 'up' ? medR : -medR));
+          ctx.stroke();
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(chosenMed.mx, chosenMed.my, medR, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.fillStyle = pin.color;
+          ctx.fillRect(chosenMed.mx - medR, chosenMed.my - medR, medR * 2, medR * 2);
+          if (coverImg) {
+            ctx.drawImage(coverImg, chosenMed.mx - medR, chosenMed.my - medR, medR * 2, medR * 2);
+          } else {
+            drawMiniVinyl(chosenMed.mx, chosenMed.my, medR, pin.color);
+          }
+          ctx.restore();
+
+          ctx.strokeStyle = isTop1 ? '#f5c451' : ringAccent;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(chosenMed.mx, chosenMed.my, medR, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Micro rank pill beneath circular medallion
+          const tag = `#${pin.rank}`;
+          ctx.font = `800 ${compact ? 7 : 7.5}px ${UI_FONT}`;
+          const tw = Math.max(18, ctx.measureText(tag).width + 6);
+          const th = 11;
+          const ty = chosenMed.my + medR - 3;
+          roundRectPath(ctx, chosenMed.mx - tw / 2, ty, tw, th, th / 2);
+          ctx.fillStyle = dark ? 'rgba(9, 15, 28, 0.94)' : 'rgba(255, 255, 255, 0.96)';
+          ctx.fill();
+          ctx.strokeStyle = isTop1 ? '#f5c451' : ringAccent;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = isTop1 ? (dark ? '#fde68a' : '#b45309') : dark ? '#7dd3fc' : '#0369a1';
+          ctx.textAlign = 'center';
+          ctx.fillText(tag, chosenMed.mx, ty + 8.2);
+          ctx.textAlign = 'left';
+
+          placedPinRects.push({ x: chosenMed.mx - medW / 2, y: chosenMed.my - medR, w: medW, h: medH });
+        }
+      }
+
+      ctx.restore();
+    }
   }
 
   // Draw live runner beacons on the OUT lane / bridge tip
@@ -865,7 +1203,11 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
 
     ctx.fillStyle = hiatus ? '#38bdf8' : muted;
     ctx.font = `${hiatus ? 600 : 500} ${compact ? 8.5 : Math.max(9.5, titleSize - 2)}px ${UI_FONT}`;
-    const subText = hiatus ? `${item.artist} · RE (${hiatus}s fora)` : item.artist;
+    const subText = hiatus
+      ? compact
+        ? `${item.artist} · RE ${hiatus}s`
+        : `${item.artist} · RE (${hiatus}s fora)`
+      : item.artist;
     ctx.fillText(truncateCanvasText(ctx, subText, textLimit), tx, cy + (compact ? 8.5 : 10.5));
 
     if (rank === 1 && s.effects) {

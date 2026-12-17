@@ -118,6 +118,7 @@ export interface StudioSettings {
   gapMode?: 'keep' | 'accelerate' | 'compact' | 'skip';
   outLineMode?: 'dive' | 'bridge' | 'break';
   reentryFx?: boolean;
+  reentryPin?: boolean;
   leaderAudio?: boolean;
   leaderAudioMode?: 'manual' | 'auto' | 'auto-manual';
   leaderVolume?: number;
@@ -170,6 +171,7 @@ export const studioDefaults: StudioSettings = {
   mode: 'lines',
   outLineMode: 'dive',
   reentryFx: true,
+  reentryPin: true,
   barMetric: 'cumulative',
   barCount: 10,
   canvasTheme: 'dark',
