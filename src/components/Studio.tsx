@@ -1034,7 +1034,57 @@ export function Studio({
             </label>
             <label>Fluidez da prévia e do vídeo<select aria-label="Fluidez da prévia e do vídeo" value={settings.previewFps ?? 'auto'} onChange={e=>update('previewFps',e.target.value==='auto'?undefined:Number(e.target.value) as 30|60)}><option value="auto">Automática · 30 fps no celular</option><option value="30">30 fps · menor consumo</option><option value="60">60 fps · maior fluidez</option></select><small>A gravação segue essa escolha. No automático, o celular usa 30 fps para reduzir o consumo; 60 fps continua disponível.</small></label>
 
-            {settings.mode === 'lines' && <label>Quando todo mundo sai do chart<select aria-label="Intervalos sem presença no chart" value={settings.gapMode ?? 'keep'} disabled={recording} onChange={e => update('gapMode', e.target.value as StudioSettings['gapMode'])}><option value="keep">Manter todo o intervalo · original</option><option value="accelerate">Acelerar intervalos vazios em 8×</option><option value="compact">Compactar · mostrar início e fim da ausência</option><option value="skip">Pular · manter só um quadro OUT</option></select><small>Opcional, na prévia e no vídeo exportado. Só afeta trechos sem nenhum dos itens selecionados no Top. Semanas não baixadas nunca são puladas. Datas reais são preservadas.</small></label>}
+            {settings.mode === 'lines' && (
+              <>
+                <label>
+                  Quando um item sai do Top (OUT)
+                  <select
+                    aria-label="Trajetória da linha ao sair do Top"
+                    value={settings.outLineMode ?? 'dive'}
+                    disabled={recording}
+                    onChange={e => update('outLineMode', e.target.value as StudioSettings['outLineMode'])}
+                  >
+                    <option value="dive">Mergulho na zona OUT · contínuo e dinâmico</option>
+                    <option value="bridge">Ponte tracejada direta até o retorno</option>
+                    <option value="break">Interromper linha · clássico</option>
+                  </select>
+                  <small>
+                    Mantém a linha viva quando a música despenca para fora do Top {settings.top} e sobe de volta no retorno (RE), sem inventar posições nem cruzar semanas não sincronizadas.
+                  </small>
+                </label>
+
+                <label className="switch-row">
+                  <span>
+                    Animação de retorno (RE / Comeback)
+                    <small>Pulso ciano, faíscas ascendentes e selo “✦ RETORNO” quando a faixa volta ao chart.</small>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={settings.reentryFx !== false}
+                    onChange={e => update('reentryFx', e.target.checked)}
+                  />
+                </label>
+
+                <label>
+                  Quando todo mundo sai do chart
+                  <select
+                    aria-label="Intervalos sem presença no chart"
+                    value={settings.gapMode ?? 'keep'}
+                    disabled={recording}
+                    onChange={e => update('gapMode', e.target.value as StudioSettings['gapMode'])}
+                  >
+                    <option value="keep">Manter todo o intervalo · original</option>
+                    <option value="accelerate">Acelerar intervalos vazios em 8×</option>
+                    <option value="compact">Compactar · mostrar início e fim da ausência</option>
+                    <option value="skip">Pular · manter só um quadro OUT</option>
+                  </select>
+                  <small>
+                    Opcional, na prévia e no vídeo exportado. Só afeta trechos sem nenhum dos itens selecionados no Top. Semanas não baixadas nunca são puladas. Datas reais são preservadas.
+                  </small>
+                </label>
+              </>
+            )}
             <label>
               Paleta cromática
               <select value={settings.palette} onChange={e => update('palette', e.target.value as StudioSettings['palette'])}>

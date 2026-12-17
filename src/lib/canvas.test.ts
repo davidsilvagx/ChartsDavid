@@ -96,6 +96,121 @@ it('groups line history into a single glowing stroke per competitor without brid
  const charts=buildCharts(weeks,cache,'tracks');const items=getLibrary(cache,'tracks');let glow=0,moves=0,curves=0;const stack:number[]=[];
  const gradient={addColorStop:vi.fn()};
  const ctx=new Proxy({shadowBlur:0,save(){stack.push(ctx.shadowBlur);},restore(){ctx.shadowBlur=stack.pop()??0;},stroke(){if(ctx.shadowBlur>0)glow++;},moveTo(){moves++;},bezierCurveTo(){curves++;},fillText(){},measureText:(s:string)=>({width:s.length*5}),createLinearGradient:()=>gradient,createRadialGradient:()=>gradient} as unknown as CanvasRenderingContext2D,{get(target,key){return Reflect.get(target,key)??vi.fn();}});
- drawChart(ctx,1280,720,{charts,items,settings:{...studioDefaults,mode:'lines',spacing:15},position:charts.length-1,dark:true});
+ drawChart(ctx,1280,720,{charts,items,settings:{...studioDefaults,mode:'lines',outLineMode:'break',spacing:15},position:charts.length-1,dark:true});
  expect(glow).toBe(1);expect(curves).toBeGreaterThan(10);expect(moves).toBeGreaterThan(curves-1);
+});
+
+it('draws continuous dive OUT trajectory with OUT rail and RETORNO badge on comeback, respecting reentryFx toggle', () => {
+  const weeks = makeWeeks({ ...defaults, startDate: '2026-01-02' }, Date.parse('2026-03-20T12:00Z'));
+  // Track charts weeks 0..3, drops OUT on weeks 4..6 (loaded empty), returns on week 7 (RE!)
+  const cache: CachedWeek[] = weeks.map((week, i) => ({
+    key: week.id,
+    week,
+    cutoff: week.end,
+    fetchedAt: 1,
+    duplicates: 0,
+    scrobbles:
+      i >= 4 && i <= 6
+        ? []
+        : [{ track: 'HOT', artist: 'LE SSERAFIM', album: 'HOT', image: '', timestamp: week.start + 100 }],
+  }));
+  const charts = buildCharts(weeks, cache, 'tracks');
+  const items = getLibrary(cache, 'tracks');
+
+  const runDraw = (overrides: Partial<typeof studioDefaults>, position = 7) => {
+    const texts: string[] = [];
+    let glow = 0;
+    let dashedStrokes = 0;
+    let currentDash: number[] = [];
+    const stack: Array<{ blur: number; dash: number[] }> = [];
+    const gradient = { addColorStop: vi.fn() };
+    const ctx = new Proxy(
+      {
+        shadowBlur: 0,
+        setLineDash(d: number[]) { currentDash = d; },
+        save() { stack.push({ blur: ctx.shadowBlur, dash: [...currentDash] }); },
+        restore() {
+          const prev = stack.pop();
+          ctx.shadowBlur = prev?.blur ?? 0;
+          currentDash = prev?.dash ?? [];
+        },
+        stroke() {
+          if (ctx.shadowBlur > 0) glow++;
+          if (currentDash.length > 0) dashedStrokes++;
+        },
+        fillText(t: string) { texts.push(t); },
+        measureText: (s: string) => ({ width: s.length * 5 }),
+        createLinearGradient: () => gradient,
+        createRadialGradient: () => gradient,
+      } as unknown as CanvasRenderingContext2D,
+      { get(target, key) { return Reflect.get(target, key) ?? vi.fn(); } },
+    );
+    drawChart(ctx, 1280, 720, {
+      charts,
+      items,
+      settings: { ...studioDefaults, mode: 'lines', ...overrides },
+      position,
+      dark: true,
+    });
+    return { texts, glow, dashedStrokes };
+  };
+
+  // Dive mode: 1 glowing stroke + dashed OUT plunge/runner/climb + OUT axis label + RETORNO badge
+  const diveOn = runDraw({ outLineMode: 'dive', reentryFx: true, effects: true }, 7);
+  expect(diveOn.glow).toBe(1);
+  expect(diveOn.dashedStrokes).toBeGreaterThanOrEqual(2);
+  expect(diveOn.texts).toContain('OUT');
+  expect(diveOn.texts.some(t => t.includes('RETORNO'))).toBe(true);
+
+  // Disabling reentryFx removes RETORNO badge while keeping continuous OUT line
+  const diveNoFx = runDraw({ outLineMode: 'dive', reentryFx: false, effects: true }, 7);
+  expect(diveNoFx.texts).toContain('OUT');
+  expect(diveNoFx.texts.some(t => t.includes('RETORNO'))).toBe(false);
+
+  // Bridge mode connects exit to comeback directly with OUT badge
+  const bridge = runDraw({ outLineMode: 'bridge', reentryFx: true, effects: true }, 7);
+  expect(bridge.glow).toBe(1);
+  expect(bridge.texts).toContain('OUT');
+  expect(bridge.texts.some(t => t.includes('RETORNO'))).toBe(true);
+
+  // Break mode draws neither OUT rail nor bridge
+  const classic = runDraw({ outLineMode: 'break', reentryFx: false, effects: true }, 7);
+  expect(classic.texts).not.toContain('OUT');
+});
+
+it('never draws OUT dive or bridge lines across unsynced (missing) weeks', () => {
+  const weeks = makeWeeks({ ...defaults, startDate: '2026-01-02' }, Date.parse('2026-03-01T12:00Z'));
+  // Omit week 3 from cache so week 3 is status === 'missing'
+  const cache: CachedWeek[] = weeks
+    .filter((_, i) => i !== 3)
+    .map(week => ({
+      key: week.id,
+      week,
+      cutoff: week.end,
+      fetchedAt: 1,
+      duplicates: 0,
+      scrobbles: [{ track: 'MissingGap', artist: 'QA', album: '', image: '', timestamp: week.start + 100 }],
+    }));
+  const charts = buildCharts(weeks, cache, 'tracks');
+  const items = getLibrary(cache, 'tracks');
+  const texts: string[] = [];
+  const gradient = { addColorStop: vi.fn() };
+  const ctx = new Proxy(
+    {
+      fillText(t: string) { texts.push(t); },
+      measureText: (s: string) => ({ width: s.length * 5 }),
+      createLinearGradient: () => gradient,
+      createRadialGradient: () => gradient,
+    } as unknown as CanvasRenderingContext2D,
+    { get(target, key) { return Reflect.get(target, key) ?? vi.fn(); } },
+  );
+  drawChart(ctx, 1280, 720, {
+    charts,
+    items,
+    settings: { ...studioDefaults, mode: 'lines', outLineMode: 'dive', reentryFx: true },
+    position: 5,
+    dark: true,
+  });
+  expect(texts).not.toContain('OUT');
+  expect(texts.some(t => t.includes('RETORNO'))).toBe(false);
 });

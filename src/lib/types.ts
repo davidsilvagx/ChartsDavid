@@ -116,6 +116,8 @@ export interface SyncProgress {
 
 export interface StudioSettings {
   gapMode?: 'keep' | 'accelerate' | 'compact' | 'skip';
+  outLineMode?: 'dive' | 'bridge' | 'break';
+  reentryFx?: boolean;
   leaderAudio?: boolean;
   leaderAudioMode?: 'manual' | 'auto' | 'auto-manual';
   leaderVolume?: number;
@@ -166,6 +168,8 @@ export const defaults: Settings = {
 
 export const studioDefaults: StudioSettings = {
   mode: 'lines',
+  outLineMode: 'dive',
+  reentryFx: true,
   barMetric: 'cumulative',
   barCount: 10,
   canvasTheme: 'dark',

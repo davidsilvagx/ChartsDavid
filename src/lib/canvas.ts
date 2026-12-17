@@ -186,10 +186,13 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
     return;
   }
 
+  const outLineMode = s.outLineMode ?? 'dive';
+  const reentryFx = s.reentryFx !== false;
   const left = compact ? 34 : 54;
   const right = compact ? Math.min(138, Math.round(width * 0.38)) : Math.min(248, Math.round(width * 0.28));
   const top = compact ? 66 : 80;
-  const bottom = height - (compact ? 38 : 46);
+  const bottom = height - (outLineMode === 'dive' ? (compact ? 48 : 56) : (compact ? 38 : 46));
+  const outY = bottom + (compact ? 12 : 14);
   const edge = width - right;
   const chartHeight = Math.max(80, bottom - top);
   const y = (rank: number) => top + ((rank - 1) / Math.max(1, s.top - 1)) * chartHeight;
@@ -234,16 +237,244 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
   const first = Math.max(0, Math.floor(origin));
   const { rankMaps, hiatusMaps } = getChartIndex(charts, items);
 
-  const cardRows: Array<{ item: Item; color: string; rank: number; cy: number; prev?: number; iy: number; hiatus?: number }> = [];
+  const cardRows: Array<{
+    item: Item;
+    color: string;
+    rank: number;
+    cy: number;
+    prev?: number;
+    iy: number;
+    hiatus?: number;
+    alpha?: number;
+    reentry?: { phase: number; staticGlow: boolean; hiatus?: number };
+  }> = [];
+  const outBeacons: Array<{ x: number; y: number; color: string }> = [];
+  const bridgeBadges: Array<{ x: number; y: number; color: string }> = [];
+  let usedOutLane = false;
   const enableGlow = !reduced && items.length <= 18;
+
+  const drawPartialBezier = (
+    px: number,
+    py: number,
+    nx: number,
+    ny: number,
+    t: number,
+  ) => {
+    const dx = nx - px;
+    ctx.moveTo(px, py);
+    if (t >= 0.999) {
+      ctx.bezierCurveTo(px + dx / 2, py, px + dx / 2, ny, nx, ny);
+      return;
+    }
+    const steps = 18;
+    for (let n = 1; n <= steps; n++) {
+      const f = (t * n) / steps;
+      ctx.lineTo(px + dx * f, py + (ny - py) * (f * f * (3 - 2 * f)));
+    }
+  };
 
   items.forEach((item, index) => {
     const color = s.colors[item.id] ?? paletteColors[index % paletteColors.length];
+    const rankAt = (idx: number): number | null => {
+      if (idx < 0 || idx >= charts.length || charts[idx]?.status !== 'loaded') return null;
+      const r = rankMaps[idx]?.get(item.id);
+      return r !== undefined && r <= s.top ? r : null;
+    };
+
+    let firstIn = -1;
+    let lastIn = -1;
+    for (let k = 0; k < charts.length; k++) {
+      if (rankAt(k) !== null) {
+        if (firstIn < 0) firstIn = k;
+        lastIn = k;
+      }
+    }
+    if (firstIn < 0) return;
+
+    const nextReturnAfter = (idx: number): number => {
+      for (let k = idx + 1; k < charts.length; k++) {
+        if (charts[k].status !== 'loaded') return -1;
+        if (rankAt(k) !== null) return k;
+      }
+      return -1;
+    };
+    const prevInBefore = (idx: number): number => {
+      for (let k = idx - 1; k >= 0; k--) {
+        if (charts[k].status !== 'loaded') return -1;
+        if (rankAt(k) !== null) return k;
+      }
+      return -1;
+    };
+
     ctx.save();
     ctx.beginPath();
-    ctx.rect(left - 2, top - 10, width - left + 2, chartHeight + 20);
+    ctx.rect(
+      left - 2,
+      top - 10,
+      width - left + 2,
+      outLineMode === 'dive' ? outY - top + 16 : chartHeight + 20,
+    );
     ctx.clip();
 
+    // Pass 1: Continuous OUT trajectories (non-blurred crisp dashed neon trail, zero extra shadow cost)
+    if (outLineMode !== 'break') {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = dark ? 0.62 : 0.56;
+      ctx.lineWidth = Math.max(1.5, s.lineWidth * 0.78);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.setLineDash(compact ? [4, 4] : [6, 5]);
+      ctx.beginPath();
+
+      if (outLineMode === 'dive') {
+        const startLoop = Math.max(Math.max(0, first - 1), firstIn);
+        for (let i = startLoop; i <= current; i++) {
+          if (i + 1 >= charts.length) break;
+          if (charts[i]?.status !== 'loaded' || charts[i + 1]?.status !== 'loaded') continue;
+          if (i === current && fraction <= 0) break;
+          const r0 = rankAt(i);
+          const r1 = rankAt(i + 1);
+          if (r0 !== null && r1 !== null) continue;
+
+          const t = i < current ? 1 : fraction;
+          const px = x(i);
+          const nx = x(i + 1);
+
+          if (r0 !== null && r1 === null) {
+            // Plunge smoothly from chart rank down into the OUT lane
+            const py = y(r0);
+            drawPartialBezier(px, py, nx, outY, t);
+            usedOutLane = true;
+            if (i === current && fraction > 0) {
+              const ease = t * t * (3 - 2 * t);
+              const ny = py + (outY - py) * ease;
+              const fade = Math.max(0, 1 - fraction * 1.25);
+              if (fade > 0.08) {
+                cardRows.push({
+                  item,
+                  color,
+                  rank: r0,
+                  cy: ny,
+                  iy: ny,
+                  prev: rankMaps[current - 1]?.get(item.id),
+                  alpha: fade,
+                });
+              } else {
+                outBeacons.push({ x: endpoint, y: ny, color });
+              }
+            }
+          } else if (r0 === null && r1 === null) {
+            // Glide continuously along the OUT baseline when returning later (or 1 beat after final exit)
+            const willReturn = nextReturnAfter(i) !== -1;
+            if (willReturn || i === lastIn + 1) {
+              ctx.moveTo(px, outY);
+              ctx.lineTo(px + spacing * t, outY);
+              usedOutLane = true;
+              if (i === current && willReturn) {
+                outBeacons.push({ x: endpoint, y: outY, color });
+              }
+            }
+          } else if (r0 === null && r1 !== null) {
+            // Dramatic comeback climb from OUT lane right into the new chart position
+            if (prevInBefore(i + 1) !== -1) {
+              const nyTarget = y(r1);
+              drawPartialBezier(px, outY, nx, nyTarget, t);
+              usedOutLane = true;
+              if (i === current && fraction > 0) {
+                const ease = t * t * (3 - 2 * t);
+                const ny = outY + (nyTarget - outY) * ease;
+                const emerge = Math.min(1, Math.max(0, (fraction - 0.1) / 0.55));
+                const hiatus = hiatusMaps[i + 1]?.get(item.id);
+                if (emerge > 0.08) {
+                  cardRows.push({
+                    item,
+                    color,
+                    rank: r1,
+                    cy: ny,
+                    iy: ny,
+                    prev: undefined,
+                    hiatus,
+                    alpha: emerge,
+                    reentry:
+                      reentryFx && fraction >= 0.45
+                        ? { phase: (fraction - 0.45) / 0.55, staticGlow: false, hiatus }
+                        : undefined,
+                  });
+                } else {
+                  outBeacons.push({ x: endpoint, y: ny, color });
+                }
+              }
+            }
+          }
+        }
+      } else if (outLineMode === 'bridge') {
+        // Direct dashed Bézier bridge across each loaded OUT gap from exit week to comeback week
+        let k = firstIn;
+        while (k < lastIn) {
+          const rStart = rankAt(k);
+          if (rStart === null) {
+            k++;
+            continue;
+          }
+          if (rankAt(k + 1) !== null) {
+            k++;
+            continue;
+          }
+          // Check if next weeks are loaded OUT leading to a loaded return
+          const ret = nextReturnAfter(k);
+          if (ret > k + 1) {
+            if (k <= current && ret >= first - 1) {
+              const ax = x(k);
+              const ay = y(rStart);
+              const bx = x(ret);
+              const by = y(rankAt(ret)!);
+              const progress = Math.min(1, Math.max(0, (position - k) / (ret - k)));
+              if (progress > 0) {
+                drawPartialBezier(ax, ay, bx, by, progress);
+                if (progress < 1 && current >= k && current < ret) {
+                  const ease = progress * progress * (3 - 2 * progress);
+                  const liveY = ay + (by - ay) * ease;
+                  if (current === ret - 1 && fraction > 0.18) {
+                    const hiatus = hiatusMaps[ret]?.get(item.id);
+                    cardRows.push({
+                      item,
+                      color,
+                      rank: rankAt(ret)!,
+                      cy: liveY,
+                      iy: liveY,
+                      prev: undefined,
+                      hiatus,
+                      alpha: Math.min(1, (fraction - 0.18) / 0.5),
+                      reentry:
+                        reentryFx && fraction >= 0.48
+                          ? { phase: (fraction - 0.48) / 0.52, staticGlow: false, hiatus }
+                          : undefined,
+                    });
+                  } else {
+                    outBeacons.push({ x: endpoint, y: liveY, color });
+                  }
+                }
+                const midX = (ax + bx) / 2;
+                const midY = (ay + by) / 2;
+                if (progress >= 0.52 && midX >= left + 16 && midX <= endpoint - 16) {
+                  bridgeBadges.push({ x: midX, y: midY, color });
+                }
+              }
+            }
+            k = ret;
+          } else {
+            k++;
+          }
+        }
+      }
+
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
+    // Pass 2: One single glowing stroke per competitor for all in-chart positions
     ctx.strokeStyle = color;
     ctx.lineWidth = s.lineWidth;
     ctx.lineCap = 'round';
@@ -260,6 +491,12 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
       if (!rank || rank > s.top || charts[i].status !== 'loaded') continue;
       const px = x(i);
       const py = y(rank);
+      const isReentryHere =
+        i > firstIn &&
+        charts[i - 1]?.status === 'loaded' &&
+        rankAt(i - 1) === null &&
+        prevInBefore(i) !== -1;
+
       if (next && next <= s.top && charts[i + 1]?.status === 'loaded' && (i < current || fraction > 0)) {
         const t = i < current ? 1 : fraction;
         const ease = t * t * (3 - 2 * t);
@@ -279,17 +516,77 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
           const shownRank = fraction >= 0.85 ? next : rank;
           const prevRank = fraction >= 0.85 ? rank : rankMaps[current - 1]?.get(item.id);
           const hiatus = fraction >= 0.85 ? hiatusMaps[current + 1]?.get(item.id) : hiatusMaps[current]?.get(item.id);
-          cardRows.push({ item, color, rank: shownRank, cy: ny, iy: ny, prev: prevRank, hiatus });
+          const showReentry =
+            reentryFx && isReentryHere && fraction < 0.78
+              ? { phase: Math.min(1, 0.35 + (fraction / 0.78) * 0.65), staticGlow: false, hiatus }
+              : undefined;
+          cardRows.push({ item, color, rank: shownRank, cy: ny, iy: ny, prev: prevRank, hiatus, reentry: showReentry });
         }
       } else if (i === current) {
         const hiatus = hiatusMaps[current]?.get(item.id);
-        cardRows.push({ item, color, rank, cy: py, iy: py, prev: rankMaps[current - 1]?.get(item.id), hiatus });
+        const showReentry =
+          reentryFx && isReentryHere
+            ? { phase: 0.42, staticGlow: true, hiatus }
+            : undefined;
+        cardRows.push({ item, color, rank, cy: py, iy: py, prev: rankMaps[current - 1]?.get(item.id), hiatus, reentry: showReentry });
       }
     }
     // One glow/stroke per competitor instead of one costly blur per segment.
     ctx.stroke();
     ctx.restore();
   });
+
+  // Draw subtle OUT baseline rail when Dive mode actively uses it
+  if (outLineMode === 'dive' && usedOutLane) {
+    ctx.save();
+    ctx.strokeStyle = dark ? 'rgba(56, 189, 248, 0.22)' : 'rgba(2, 132, 199, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 5]);
+    ctx.beginPath();
+    ctx.moveTo(left, outY);
+    ctx.lineTo(width - (compact ? 12 : 20), outY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = dark ? 'rgba(56, 189, 248, 0.78)' : 'rgba(2, 132, 199, 0.82)';
+    ctx.font = `700 ${compact ? 8 : 9}px ${UI_FONT}`;
+    ctx.textAlign = 'right';
+    ctx.fillText('OUT', left - 8, outY + 3);
+    ctx.textAlign = 'left';
+    ctx.restore();
+  }
+
+  // Draw midpoint OUT pills on direct bridges
+  for (const badge of bridgeBadges) {
+    ctx.save();
+    const bw = compact ? 24 : 28;
+    const bh = compact ? 13 : 15;
+    roundRectPath(ctx, badge.x - bw / 2, badge.y - bh / 2, bw, bh, bh / 2);
+    ctx.fillStyle = dark ? 'rgba(9, 13, 20, 0.92)' : 'rgba(244, 247, 251, 0.94)';
+    ctx.fill();
+    ctx.strokeStyle = badge.color + '88';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = dark ? '#7dd3fc' : '#0369a1';
+    ctx.font = `800 ${compact ? 7 : 8}px ${UI_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('OUT', badge.x, badge.y + (compact ? 2.5 : 3));
+    ctx.restore();
+  }
+
+  // Draw live runner beacons on the OUT lane / bridge tip
+  for (const beacon of outBeacons) {
+    ctx.save();
+    ctx.fillStyle = beacon.color;
+    ctx.globalAlpha = 0.28;
+    ctx.beginPath();
+    ctx.arc(beacon.x, beacon.y, compact ? 6.5 : 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 0.92;
+    ctx.beginPath();
+    ctx.arc(beacon.x, beacon.y, compact ? 2.8 : 3.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   // Honest visual indicator when a week is empty on Last.fm, unsynced, or all selected items had 0 plays / OUT
   const curWeek = charts[current];
@@ -338,6 +635,8 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
   }
 
   for (const row of sorted) {
+    ctx.save();
+    if (row.alpha !== undefined && row.alpha < 1) ctx.globalAlpha = row.alpha;
     ctx.fillStyle = row.color;
     ctx.beginPath();
     ctx.arc(endpoint, row.iy, compact ? 3.5 : 4.2, 0, Math.PI * 2);
@@ -345,12 +644,63 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
     ctx.strokeStyle = bg;
     ctx.lineWidth = 1.5;
     ctx.stroke();
+    ctx.restore();
   }
 
-  for (const row of cards) {
-    const { item, color, rank, iy, cy, prev, hiatus } = row;
+  for (let cardIdx = 0; cardIdx < cards.length; cardIdx++) {
+    const row = cards[cardIdx];
+    const { item, color, rank, iy, cy, prev, hiatus, alpha = 1, reentry } = row;
     const radius = Math.min(s.coverSize / 2, compact ? 11.5 : 18);
     const cardX = Math.min(width - right + (compact ? 10 : 16), endpoint + (compact ? 10 : 16));
+
+    ctx.save();
+    if (alpha < 1) ctx.globalAlpha = alpha;
+
+    // Comeback / RE animation: expanding cyan-neon shockwave rings, rising sparks & floating "✦ RETORNO" pill
+    if (reentry && s.effects) {
+      const p = Math.min(1, Math.max(0, reentry.phase));
+      const fadeOut = reentry.staticGlow ? 0.92 : Math.max(0, 1 - Math.max(0, p - 0.15) * 1.12);
+      ctx.save();
+      // Keep shockwave rings and rising sparks cleanly inside the plot region below the header
+      ctx.beginPath();
+      ctx.rect(left - 6, top - 2, width - left + 6, bottom - top + (outLineMode === 'dive' ? 28 : 16));
+      ctx.clip();
+      if (!reduced) {
+        // Double concentric comeback portal rings
+        ctx.strokeStyle = '#38bdf8';
+        ctx.globalAlpha = alpha * fadeOut * 0.9;
+        ctx.lineWidth = compact ? 1.8 : 2.2;
+        ctx.beginPath();
+        ctx.arc(endpoint, iy, radius + (compact ? 2.5 : 3) + (reentry.staticGlow ? (compact ? 3.5 : 4.5) : p * 20), 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = alpha * fadeOut * 0.55;
+        ctx.lineWidth = compact ? 1.2 : 1.5;
+        ctx.beginPath();
+        ctx.arc(endpoint, iy, radius + (compact ? 6 : 7.5) + (reentry.staticGlow ? (compact ? 7 : 8.5) : p * 30), 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Rising comet sparks indicating triumphant climb back into the chart
+        if (!reentry.staticGlow) {
+          for (let k = 0; k < 6; k++) {
+            const spread = (k - 2.5) * (compact ? 6.5 : 9);
+            const sx = endpoint + spread * (0.4 + p * 0.8);
+            const sy = iy + 10 - p * (compact ? 30 : 44) - (k % 2) * 8;
+            ctx.fillStyle = k % 2 === 0 ? '#38bdf8' : color;
+            ctx.globalAlpha = alpha * fadeOut;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy - 4);
+            ctx.lineTo(sx + 2.6, sy);
+            ctx.lineTo(sx, sy + 4);
+            ctx.lineTo(sx - 2.6, sy);
+            ctx.closePath();
+            ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+    }
 
     // Top 1 gold crown + confetti & Top 10 neon pulse + stars
     const burstProgress =
@@ -416,8 +766,8 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
     roundRectPath(ctx, cardX - 2, cy - pillH / 2, pillW, pillH, pillH / 2);
     ctx.fillStyle = surface;
     ctx.fill();
-    ctx.strokeStyle = rank === 1 ? '#f5c45188' : color + '55';
-    ctx.lineWidth = rank === 1 ? 1.4 : 1;
+    ctx.strokeStyle = rank === 1 ? '#f5c45188' : reentry && s.effects ? '#38bdf8bb' : color + '55';
+    ctx.lineWidth = rank === 1 || (reentry && s.effects) ? 1.5 : 1;
     ctx.stroke();
 
     // Circular cover at left of card
@@ -474,17 +824,64 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
     if (rank === 1 && s.effects) {
       drawCrown(ctx, cardX + radius, cy - radius - 3, compact ? 10 : 13);
     }
+
+    // Floating comeback badge ("✦ RETORNO") with smart 3-way placement:
+    // 1) Above card (when clear of #1 gold line and previous card)
+    // 2) Below card (when near top or blocked above, clear of next card)
+    // 3) Left of dot (fallback only when sandwiched tightly between cards)
+    if (reentry && s.effects) {
+      const badgeLabel = reentry.hiatus && !compact ? `✦ RETORNO · ${reentry.hiatus}s fora` : '✦ RETORNO';
+      ctx.save();
+      const fade = reentry.staticGlow ? 0.95 : Math.max(0, 1 - Math.max(0, reentry.phase - 0.35) * 1.5);
+      ctx.globalAlpha = alpha * fade;
+      ctx.font = `800 ${compact ? 7.5 : 8.5}px ${UI_FONT}`;
+      const btw = ctx.measureText(badgeLabel).width + (compact ? 10 : 12);
+      const bth = compact ? 14 : 16;
+      const prevCard = cardIdx > 0 ? cards[cardIdx - 1] : null;
+      const nextCard = cardIdx + 1 < cards.length ? cards[cardIdx + 1] : null;
+      const aboveY = cy - pillH / 2 - bth - 3;
+      const belowY = cy + pillH / 2 + 3;
+      const roomAbove =
+        aboveY >= top + 2 &&
+        (!prevCard || cy - pillH / 2 - (prevCard.cy + pillH / 2) >= bth + 5);
+      const roomBelow =
+        belowY + bth <= bottom - 2 &&
+        (!nextCard || nextCard.cy - pillH / 2 - (cy + pillH / 2) >= bth + 5);
+      const alignedX = Math.min(width - btw - 6, cardX + radius * 2 + 4);
+      const btx =
+        roomAbove || roomBelow
+          ? alignedX
+          : Math.max(left + 4, endpoint - btw - (compact ? 18 : 22));
+      const bty = roomAbove
+        ? aboveY
+        : roomBelow
+          ? belowY
+          : Math.max(top + 2, Math.min(bottom - bth - 2, iy - bth / 2));
+      roundRectPath(ctx, btx, bty, btw, bth, bth / 2);
+      ctx.fillStyle = dark ? 'rgba(14, 116, 144, 0.92)' : 'rgba(2, 132, 199, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.75)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#f0f9ff';
+      ctx.textAlign = 'center';
+      ctx.fillText(badgeLabel, btx + btw / 2, bty + bth * 0.72);
+      ctx.textAlign = 'left';
+      ctx.restore();
+    }
+    ctx.restore();
   }
 
   // Timeline axis dates
   ctx.fillStyle = muted;
   ctx.font = `600 ${compact ? 9 : 10}px ${UI_FONT}`;
+  const dateY = bottom + (outLineMode === 'dive' ? (compact ? 29 : 33) : (compact ? 16 : 20));
   const labelStep = Math.max(1, Math.ceil((compact ? 62 : 76) / spacing));
   for (let i = first; i <= current; i++) {
     const px = x(i);
     if (px < left || px > edge) continue;
     if (i % labelStep === 0) {
-      ctx.fillText(formatDateBR(charts[i].id), px - 14, bottom + (compact ? 16 : 20));
+      ctx.fillText(formatDateBR(charts[i].id), px - 14, dateY);
     }
   }
 

@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.2.1 · beta · 2026-12-17
+
+- Trajetória contínua na zona OUT (mergulho e ponte tracejada) e animação configurável de retorno (RE) no Estúdio.
+
 ## 0.2.0 · beta · 2026-12-17
 
 - Adiciona sistema completo de Recap (Stories, eras, pôsteres e relatórios), Hall da Fama, Menu 'Onde fica cada coisa' e Modo Compacto personalizável.
