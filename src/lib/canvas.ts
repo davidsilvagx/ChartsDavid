@@ -261,14 +261,11 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
     t: number,
   ) => {
     const dx = nx - px;
+    const steps = Math.max(18, Math.min(48, Math.round(Math.abs(dx) / 14)));
     ctx.moveTo(px, py);
-    if (t >= 0.999) {
-      ctx.bezierCurveTo(px + dx / 2, py, px + dx / 2, ny, nx, ny);
-      return;
-    }
-    const steps = 18;
+    const limit = t >= 0.999 ? 1 : t;
     for (let n = 1; n <= steps; n++) {
-      const f = (t * n) / steps;
+      const f = (limit * n) / steps;
       ctx.lineTo(px + dx * f, py + (ny - py) * (f * f * (3 - 2 * f)));
     }
   };
@@ -409,7 +406,8 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
           }
         }
       } else if (outLineMode === 'bridge') {
-        // Direct dashed Bézier bridge across each loaded OUT gap from exit week to comeback week
+        // Direct dashed curve across each loaded OUT gap: glides straight (down or up)
+        // from the exit rank to the exact comeback rank while staying dashed during OUT weeks.
         let k = firstIn;
         while (k < lastIn) {
           const rStart = rankAt(k);
@@ -435,7 +433,24 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
                 if (progress < 1 && current >= k && current < ret) {
                   const ease = progress * progress * (3 - 2 * progress);
                   const liveY = ay + (by - ay) * ease;
-                  if (current === ret - 1 && fraction > 0.18) {
+                  if (current === k && fraction > 0 && fraction < 0.82) {
+                    // Smooth departing fade as the track exits the chart into the dashed bridge
+                    const fade = Math.max(0, 1 - fraction * 1.25);
+                    if (fade > 0.08) {
+                      cardRows.push({
+                        item,
+                        color,
+                        rank: rStart,
+                        cy: liveY,
+                        iy: liveY,
+                        prev: rankMaps[current - 1]?.get(item.id),
+                        alpha: fade,
+                      });
+                    } else {
+                      outBeacons.push({ x: endpoint, y: liveY, color });
+                    }
+                  } else if (current === ret - 1 && fraction > 0.18) {
+                    // Smooth comeback arrival into the return rank
                     const hiatus = hiatusMaps[ret]?.get(item.id);
                     cardRows.push({
                       item,
@@ -457,7 +472,13 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
                 }
                 const midX = (ax + bx) / 2;
                 const midY = (ay + by) / 2;
-                if (progress >= 0.52 && midX >= left + 16 && midX <= endpoint - 16) {
+                const spanPx = bx - ax;
+                if (
+                  progress >= 0.55 &&
+                  spanPx >= (compact ? 68 : 88) &&
+                  midX >= left + 18 &&
+                  midX <= endpoint - (compact ? 26 : 34)
+                ) {
                   bridgeBadges.push({ x: midX, y: midY, color });
                 }
               }
@@ -465,6 +486,32 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
             k = ret;
           } else {
             k++;
+          }
+        }
+        // Smooth fade-out if leaving the chart on its final appearance with no future return
+        if (
+          current === lastIn &&
+          fraction > 0 &&
+          fraction < 0.82 &&
+          lastIn + 1 < charts.length &&
+          charts[lastIn + 1]?.status === 'loaded' &&
+          rankAt(lastIn + 1) === null
+        ) {
+          const rLast = rankAt(lastIn);
+          if (rLast !== null) {
+            const fade = Math.max(0, 1 - fraction * 1.25);
+            if (fade > 0.08) {
+              const py = y(rLast);
+              cardRows.push({
+                item,
+                color,
+                rank: rLast,
+                cy: py,
+                iy: py,
+                prev: rankMaps[current - 1]?.get(item.id),
+                alpha: fade,
+              });
+            }
           }
         }
       }
@@ -857,16 +904,24 @@ function drawChartFrame(ctx: CanvasRenderingContext2D, width: number, height: nu
         : roomBelow
           ? belowY
           : Math.max(top + 2, Math.min(bottom - bth - 2, iy - bth / 2));
-      roundRectPath(ctx, btx, bty, btw, bth, bth / 2);
-      ctx.fillStyle = dark ? 'rgba(14, 116, 144, 0.92)' : 'rgba(2, 132, 199, 0.92)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.75)';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-      ctx.fillStyle = '#f0f9ff';
-      ctx.textAlign = 'center';
-      ctx.fillText(badgeLabel, btx + btw / 2, bty + bth * 0.72);
-      ctx.textAlign = 'left';
+      const collidesBridge =
+        !roomAbove &&
+        !roomBelow &&
+        bridgeBadges.some(
+          b => Math.abs(b.x - (btx + btw / 2)) < (btw + 30) / 2 && Math.abs(b.y - (bty + bth / 2)) < (bth + 18) / 2,
+        );
+      if (!collidesBridge) {
+        roundRectPath(ctx, btx, bty, btw, bth, bth / 2);
+        ctx.fillStyle = dark ? 'rgba(14, 116, 144, 0.92)' : 'rgba(2, 132, 199, 0.92)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.75)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#f0f9ff';
+        ctx.textAlign = 'center';
+        ctx.fillText(badgeLabel, btx + btw / 2, bty + bth * 0.72);
+        ctx.textAlign = 'left';
+      }
       ctx.restore();
     }
     ctx.restore();

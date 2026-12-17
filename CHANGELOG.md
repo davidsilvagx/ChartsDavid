@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## 0.3.1 · beta · 2026-12-17
+
+- Aprimora a opção de linha pontilhada direta até a posição de retorno (RE) no Estúdio, com transições suaves e rótulos claros.
+
 ## 0.3.0 · beta · 2026-12-17
 
 - Explorador Top 100 no Recap, Modo Compacto instantâneo com edição ao vivo, faixas deslizáveis, login contínuo e polimento mobile completo.

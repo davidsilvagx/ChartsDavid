@@ -214,3 +214,84 @@ it('never draws OUT dive or bridge lines across unsynced (missing) weeks', () =>
   expect(texts).not.toContain('OUT');
   expect(texts.some(t => t.includes('RETORNO'))).toBe(false);
 });
+
+it('bridges directly in dashed style from exit rank to comeback rank without dropping to bottom OUT lane', () => {
+  const weeks = makeWeeks({ ...defaults, startDate: '2026-01-02' }, Date.parse('2026-03-01T12:00Z'));
+  // Build 10 filler tracks + 1 hero track:
+  // Week 0: #3, Weeks 1 & 2: OUT (0 plays), Week 3: RE at #8, Week 4: #5
+  const cache: CachedWeek[] = weeks.map((week, i) => {
+    const scrobbles = [];
+    for (let f = 0; f < 10; f++) {
+      const plays = 20 - f * 2;
+      for (let p = 0; p < plays; p++) {
+        scrobbles.push({ track: `Filler ${f}`, artist: 'QA', album: '', image: '', timestamp: week.start + 60 + f * 30 + p });
+      }
+    }
+    const heroPlays = i === 0 ? 17 : i === 1 || i === 2 ? 0 : i === 3 ? 7 : i === 4 ? 13 : 15;
+    for (let p = 0; p < heroPlays; p++) {
+      scrobbles.push({ track: 'DirectBridge', artist: 'QA', album: '', image: '', timestamp: week.start + 10 + p });
+    }
+    return { key: week.id, week, cutoff: week.end, fetchedAt: 1, duplicates: 0, scrobbles };
+  });
+  const charts = buildCharts(weeks, cache, 'tracks');
+  const hero = getLibrary(cache, 'tracks').filter(i => i.name === 'DirectBridge');
+
+  const dashedYs: number[] = [];
+  const texts: string[] = [];
+  let dashActive = false;
+  let glow = 0;
+  let shadowBlur = 0;
+  const gradient = { addColorStop: vi.fn() };
+  const ctx = new Proxy(
+    {
+      get shadowBlur() { return shadowBlur; },
+      set shadowBlur(v: number) { shadowBlur = v; },
+      setLineDash(arr: number[]) { dashActive = arr.length > 0; },
+      lineTo(_x: number, y: number) { if (dashActive) dashedYs.push(y); },
+      fillText(t: string) { texts.push(t); },
+      stroke() { if (shadowBlur > 0) glow++; },
+      restore() { shadowBlur = 0; dashActive = false; },
+      measureText: (s: string) => ({ width: s.length * 5 }),
+      createLinearGradient: () => gradient,
+      createRadialGradient: () => gradient,
+    } as unknown as CanvasRenderingContext2D,
+    { get(target, key) { return Reflect.get(target, key) ?? vi.fn(); } },
+  );
+
+  // At week 4 (after comeback at #8 and continuing solid to #5)
+  drawChart(ctx, 1280, 720, {
+    charts,
+    items: hero,
+    settings: { ...studioDefaults, mode: 'lines', outLineMode: 'bridge', reentryFx: true, top: 100 },
+    position: 4,
+    dark: true,
+  });
+
+  // Solid glowing stroke stays exactly 1 per competitor
+  expect(glow).toBe(1);
+  // Dashed bridge points stay strictly within upper Top 20 area (never plunging down to bottom OUT rail ~670px)
+  expect(dashedYs.length).toBeGreaterThan(10);
+  expect(Math.max(...dashedYs)).toBeLessThan(350);
+  // Midpoint OUT badge marks the gap
+  expect(texts).toContain('OUT');
+
+  // Verify smooth departing card fade at position 0.35 (leaving week 0 #3)
+  const departingTexts: string[] = [];
+  const ctxDepart = new Proxy(
+    {
+      fillText(t: string) { departingTexts.push(t); },
+      measureText: (s: string) => ({ width: s.length * 5 }),
+      createLinearGradient: () => gradient,
+      createRadialGradient: () => gradient,
+    } as unknown as CanvasRenderingContext2D,
+    { get(target, key) { return Reflect.get(target, key) ?? vi.fn(); } },
+  );
+  drawChart(ctxDepart, 1280, 720, {
+    charts,
+    items: hero,
+    settings: { ...studioDefaults, mode: 'lines', outLineMode: 'bridge', reentryFx: true, top: 100 },
+    position: 0.35,
+    dark: true,
+  });
+  expect(departingTexts.some(t => t.includes('DirectBridge'))).toBe(true);
+});

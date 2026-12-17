@@ -1045,12 +1045,16 @@ export function Studio({
                     disabled={recording}
                     onChange={e => update('outLineMode', e.target.value as StudioSettings['outLineMode'])}
                   >
-                    <option value="dive">Mergulho na zona OUT · contínuo e dinâmico</option>
-                    <option value="bridge">Ponte tracejada direta até o retorno</option>
-                    <option value="break">Interromper linha · clássico</option>
+                    <option value="dive">Pontilhada até o final (zona OUT) · mergulho</option>
+                    <option value="bridge">Pontilhada direto à posição de retorno · desce ou sobe ao RE</option>
+                    <option value="break">Interromper linha · clássico (sem pontilhado)</option>
                   </select>
                   <small>
-                    Mantém a linha viva quando a música despenca para fora do Top {settings.top} e sobe de volta no retorno (RE), sem inventar posições nem cruzar semanas não sincronizadas.
+                    {(settings.outLineMode ?? 'dive') === 'bridge'
+                      ? `A linha pontilhada vai diretamente (descendo ou subindo) da última posição até o posto em que a faixa volta ao Top ${settings.top}, retomando a linha fixa no retorno — sem cruzar semanas não sincronizadas.`
+                      : (settings.outLineMode ?? 'dive') === 'break'
+                        ? `Interrompe o traço nas semanas fora do Top ${settings.top} e retoma a linha fixa quando a faixa volta.`
+                        : `A linha pontilhada cai até a faixa OUT abaixo do Top ${settings.top} e sobe de volta no retorno (RE), retomando a linha fixa — sem inventar posições nem cruzar semanas não sincronizadas.`}
                   </small>
                 </label>
 
